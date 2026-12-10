@@ -1,4 +1,4 @@
-# RailSearch — Multi-Process Railway Search Engine (Team 10)
+# RailSearch Multi-Process Railway Search Engine (Team 10)
 **Theme:** Multi-Process Search Engine with Persistent Inverted Index  
 **Repository:** [https://github.com/sanidhyast/mini-project-team-10](https://github.com/sanidhyast/mini-project-team-10)
 
