@@ -297,14 +297,18 @@ def build_datasets():
     seen_stop_keys = set()
     seen_train_stations = set()
     valid_train_stops = []
+    skipped_stops = 0
     for s in train_stops:
         key1 = (s["train_no"], s["stop_seq"])
         key2 = (s["train_no"], s["station_code"])
         if key1 in seen_stop_keys or key2 in seen_train_stations:
+            skipped_stops += 1
             continue
         seen_stop_keys.add(key1)
         seen_train_stations.add(key2)
         valid_train_stops.append(s)
+    if skipped_stops:
+        logging.warning(f"Skipped {skipped_stops} duplicate train stop rows during dataset build.")
 
     logging.info(f"Writing {TRAIN_STOPS_CSV} ({len(valid_train_stops)} records)...")
     with open(TRAIN_STOPS_CSV, "w", newline="", encoding="utf-8") as f:
@@ -314,12 +318,16 @@ def build_datasets():
 
     seen_rd = set()
     valid_running_days = []
+    skipped_days = 0
     for rd in running_days:
         key = (rd["train_no"], rd["day_of_week"])
         if key in seen_rd:
+            skipped_days += 1
             continue
         seen_rd.add(key)
         valid_running_days.append(rd)
+    if skipped_days:
+        logging.warning(f"Skipped {skipped_days} duplicate running day rows during dataset build.")
 
     logging.info(f"Writing {RUNNING_DAYS_CSV} ({len(valid_running_days)} records)...")
     with open(RUNNING_DAYS_CSV, "w", newline="", encoding="utf-8") as f:
