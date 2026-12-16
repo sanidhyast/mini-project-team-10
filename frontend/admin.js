@@ -232,7 +232,7 @@ async function deleteAdminUser(userId, email) {
 async function loadAdminSystemHealth() {
   const grid = document.getElementById('admin-system-grid');
   if (!grid) return;
-  grid.innerHTML = '<div style="color: #64748b;">Fetching live engine telemetry...</div>';
+  grid.innerHTML = '<div style="color: #64748b;">Loading engine status...</div>';
 
   try {
     const res = await fetch(`${API_BASE}/api/v1/health`);
@@ -437,7 +437,7 @@ async function loadSmtpConfig() {
         badge.textContent = 'Live SMTP Active';
         badge.className = 'smtp-badge ok';
       } else {
-        badge.textContent = 'Simulation Mode';
+        badge.textContent = 'Local Mode';
         badge.className = 'smtp-badge warn';
       }
     }
