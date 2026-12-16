@@ -490,7 +490,8 @@ class DataIndexService:
         try:
             t0 = time.perf_counter()
             with open(self.index_path, "rb") as f:
-                snapshot = pickle.load(f)
+                raw_bytes = f.read()
+            snapshot = pickle.loads(raw_bytes)
 
             self.stations = snapshot["stations"]
             self.trains = snapshot["trains"]
@@ -739,27 +740,42 @@ class DataIndexService:
 
     # ================= Admin Timetable Management =================
 
-    def admin_list_trains(self, search: str = "", page: int = 1, limit: int = 25) -> Dict[str, Any]:
-        """Returns paginated trains with stop counts and source/dest info."""
+    def admin_list_trains(self, search: str = "", day: str = "", page: int = 1, limit: int = 25) -> Dict[str, Any]:
+        """Returns paginated trains with stop counts, distance, and source/dest info, supporting day filter."""
         q = search.strip().upper()
+        day_filter = day.strip().upper()
         all_train_items = []
 
         for t_no, t_data in self.trains.items():
             t_name = t_data.get("train_name", "")
-            if q and (q not in t_no and q not in t_name.upper()):
-                continue
-
             stops = self.train_stops.get(t_no, [])
             running = sorted(list(self.running_days.get(t_no, set())))
+
+            if day_filter and day_filter != "ALL" and day_filter not in running:
+                continue
+
             src = stops[0]["station_code"] if stops else "—"
             dst = stops[-1]["station_code"] if stops else "—"
+
+            if q:
+                matches_train = (q in t_no.upper() or q in t_name.upper())
+                matches_station = any(q == s.get("station_code", "").upper() for s in stops)
+                if not (matches_train or matches_station):
+                    continue
+
+            total_dist = 0.0
+            if stops:
+                total_dist = round(float(stops[-1].get("distance_km") or 0.0) - float(stops[0].get("distance_km") or 0.0), 1)
 
             all_train_items.append({
                 "train_no": t_no,
                 "train_name": t_name,
                 "stops_count": len(stops),
                 "source": src,
+                "source_name": self.stations.get(src, {}).get("station_name", src),
                 "destination": dst,
+                "destination_name": self.stations.get(dst, {}).get("station_name", dst),
+                "distance_km": max(0.0, total_dist),
                 "running_days": running
             })
 
@@ -773,6 +789,7 @@ class DataIndexService:
             "total": total,
             "page": page,
             "limit": limit,
+            "total_pages": max(1, (total + limit - 1) // limit),
             "trains": paginated
         }
 
@@ -930,6 +947,139 @@ class DataIndexService:
         import gc
         gc.collect()
         return self.load_snapshot()
+
+    # ================= Extended Admin Access (Users, Logs, Audit) =================
+
+    def admin_get_dashboard_summary(self) -> Dict[str, Any]:
+        """Returns overall KPI counts across DB tables and in-memory index."""
+        conn = self.get_connection()
+        try:
+            cur = conn.cursor()
+            cur.execute("SELECT COUNT(*) FROM USER")
+            user_count = cur.fetchone()[0]
+            cur.execute("SELECT COUNT(*), COALESCE(AVG(response_ms), 0.0) FROM SEARCH_LOG")
+            log_row = cur.fetchone()
+            log_count = log_row[0]
+            avg_ms = round(float(log_row[1] or 0.0), 2)
+            cur.execute("SELECT COUNT(*) FROM DATA_ISSUE")
+            issue_count = cur.fetchone()[0]
+            stats = self.getStats()
+            return {
+                **stats,
+                "user_count": user_count,
+                "search_log_count": log_count,
+                "avg_response_ms": avg_ms,
+                "data_issue_count": issue_count
+            }
+        finally:
+            conn.close()
+
+    def admin_list_users(self, search: str = "") -> Dict[str, Any]:
+        """Lists registered users and admins (excluding password hashes and salts)."""
+        q = f"%{search.strip().lower()}%"
+        conn = self.get_connection()
+        try:
+            cur = conn.cursor()
+            if search.strip():
+                cur.execute(
+                    """SELECT user_id, full_name, mobile, email, dob, gender, role, created_at
+                       FROM USER
+                       WHERE LOWER(full_name) LIKE ? OR LOWER(email) LIKE ? OR LOWER(mobile) LIKE ?
+                       ORDER BY user_id DESC""",
+                    (q, q, q)
+                )
+            else:
+                cur.execute(
+                    """SELECT user_id, full_name, mobile, email, dob, gender, role, created_at
+                       FROM USER ORDER BY user_id DESC"""
+                )
+            users = [dict(r) for r in cur.fetchall()]
+            return {"total": len(users), "users": users}
+        finally:
+            conn.close()
+
+    def admin_update_user_role(self, user_id: int, role: str) -> Tuple[bool, str]:
+        """Updates a user's role between USER and ADMIN (protects primary seeded admin)."""
+        clean_role = role.strip().upper()
+        if clean_role not in ("USER", "ADMIN"):
+            return False, "Role must be USER or ADMIN."
+        conn = self.get_connection()
+        try:
+            cur = conn.cursor()
+            cur.execute("SELECT email FROM USER WHERE user_id = ?", (user_id,))
+            row = cur.fetchone()
+            if not row:
+                return False, "User not found."
+            if row["email"] == "admin@railsearch.in" and clean_role != "ADMIN":
+                return False, "Cannot demote the primary System Administrator account."
+            with conn:
+                conn.execute("UPDATE USER SET role = ? WHERE user_id = ?", (clean_role, user_id))
+            return True, f"Updated user role to {clean_role}."
+        finally:
+            conn.close()
+
+    def admin_delete_user(self, user_id: int) -> Tuple[bool, str]:
+        """Deletes a non-primary user account."""
+        conn = self.get_connection()
+        try:
+            cur = conn.cursor()
+            cur.execute("SELECT email FROM USER WHERE user_id = ?", (user_id,))
+            row = cur.fetchone()
+            if not row:
+                return False, "User not found."
+            if row["email"] == "admin@railsearch.in":
+                return False, "Cannot delete the primary System Administrator account."
+            with conn:
+                conn.execute("DELETE FROM USER WHERE user_id = ?", (user_id,))
+            return True, "User account removed."
+        finally:
+            conn.close()
+
+    def admin_get_search_logs(self, limit: int = 50) -> Dict[str, Any]:
+        """Returns recent telemetry records from SEARCH_LOG and summary metrics."""
+        conn = self.get_connection()
+        try:
+            cur = conn.cursor()
+            cur.execute(
+                """SELECT log_id, request_type, params, status_code, response_ms, created_at
+                   FROM SEARCH_LOG ORDER BY log_id DESC LIMIT ?""",
+                (limit,)
+            )
+            logs = [dict(r) for r in cur.fetchall()]
+            cur.execute("SELECT COUNT(*), COALESCE(AVG(response_ms), 0.0), SUM(CASE WHEN status_code >= 400 THEN 1 ELSE 0 END) FROM SEARCH_LOG")
+            row = cur.fetchone()
+            return {
+                "total": row[0],
+                "avg_ms": round(float(row[1] or 0.0), 2),
+                "error_count": int(row[2] or 0),
+                "logs": logs
+            }
+        finally:
+            conn.close()
+
+    def admin_clear_search_logs(self) -> int:
+        """Clears SEARCH_LOG audit table."""
+        conn = self.get_connection()
+        try:
+            with conn:
+                cur = conn.execute("DELETE FROM SEARCH_LOG")
+                return cur.rowcount
+        finally:
+            conn.close()
+
+    def admin_get_data_issues(self, limit: int = 50) -> List[Dict[str, Any]]:
+        """Returns validation anomalies captured during dataset ingestion."""
+        conn = self.get_connection()
+        try:
+            cur = conn.cursor()
+            cur.execute(
+                """SELECT issue_id, entity_type, entity_ref, issue_type, detected_at
+                   FROM DATA_ISSUE ORDER BY issue_id DESC LIMIT ?""",
+                (limit,)
+            )
+            return [dict(r) for r in cur.fetchall()]
+        finally:
+            conn.close()
 
 _instance: Optional[DataIndexService] = None
 

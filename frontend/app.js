@@ -8,6 +8,11 @@ let currentSearch = { source: '', destination: '', date: '' };
 let adminTrainsCache = [];
 let debounceTimer = null;
 let adminSearchTimer = null;
+let adminUserSearchTimer = null;
+let adminPage = 1;
+let adminTotalPages = 1;
+let adminDayFilter = 'ALL';
+let activeAdminTab = 'trains';
 let showcaseIndex = 0;
 let showcaseTimer = null;
 
@@ -91,7 +96,8 @@ function updateNavAuthUI() {
   const nameEl = document.getElementById('nav-user-name');
   const roleEl = document.getElementById('nav-user-role');
   const avatarEl = document.getElementById('nav-user-avatar');
-  const adminBtn = document.getElementById('admin-dashboard-btn');
+  const heroBanner = document.getElementById('hero-banner');
+  const adminPageView = document.getElementById('admin-page-view');
   const authSearch = document.getElementById('irctc-auth-search');
   const guestLogin = document.getElementById('irctc-guest-login');
   const resultsContainer = document.getElementById('results-container');
@@ -109,23 +115,30 @@ function updateNavAuthUI() {
         roleEl.textContent = 'Administrator';
         roleEl.style.color = '#b45309';
       }
-      if (adminBtn) adminBtn.style.display = 'inline-flex';
+      // Full-page Admin Workspace: hide search hero & results completely
+      if (heroBanner) heroBanner.style.display = 'none';
+      if (statusBanner) statusBanner.style.display = 'none';
+      if (togetherDrawer) togetherDrawer.style.display = 'none';
+      if (resultsContainer) resultsContainer.style.display = 'none';
+      if (adminPageView) {
+        adminPageView.style.display = 'flex';
+        refreshAdminWorkspace();
+      }
     } else {
       if (roleEl) {
         roleEl.textContent = 'Passenger';
         roleEl.style.color = '#2563eb';
       }
-      if (adminBtn) adminBtn.style.display = 'none';
+      if (adminPageView) adminPageView.style.display = 'none';
+      if (heroBanner) heroBanner.style.display = 'block';
+      if (authSearch) authSearch.style.display = 'block';
+      if (guestLogin) guestLogin.style.display = 'none';
     }
-
-    // Authenticated: reveal search form, hide inline guest login
-    if (authSearch) authSearch.style.display = 'block';
-    if (guestLogin) guestLogin.style.display = 'none';
   } else {
-    // Unauthenticated: hide search option and results, display inline guest login
+    // Unauthenticated: show inline guest login on hero, hide admin workspace and search
     if (userNav) userNav.style.display = 'none';
-    if (adminBtn) adminBtn.style.display = 'none';
-
+    if (adminPageView) adminPageView.style.display = 'none';
+    if (heroBanner) heroBanner.style.display = 'block';
     if (authSearch) authSearch.style.display = 'none';
     if (guestLogin) guestLogin.style.display = 'block';
     if (resultsContainer) resultsContainer.style.display = 'none';
@@ -167,10 +180,10 @@ async function handleInlineLogin(e) {
     if (data.token) localStorage.setItem('railsearch_token', data.token);
 
     updateNavAuthUI();
-    showToast(`Welcome back, ${currentUser.full_name}! You can now search trains.`, 'success');
-
     if (currentUser.role === 'ADMIN') {
-      showToast('Admin Mode: Click "Timetable Manager" in navbar to manage train schedules.', 'info', 5000);
+      showToast('Signed in as System Administrator.', 'success');
+    } else {
+      showToast(`Welcome back, ${currentUser.full_name}. You can now search trains.`, 'success');
     }
   } catch (err) {
     btn.disabled = false;
@@ -942,62 +955,111 @@ function resetToHome() {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-// ================= Admin Modal & Timetable CRUD =================
+// ================= Full-Page Admin Workspace =================
 
-function openAdminModal() {
-  if (!currentUser || currentUser.role !== 'ADMIN') {
-    showToast('Admin privilege required. Sign in as admin.', 'error');
-    openLoginModal();
-    return;
-  }
-  document.getElementById('admin-modal').style.display = 'flex';
-  switchAdminTab('trains');
-  loadAdminTrains();
+function refreshAdminWorkspace() {
+  if (!currentUser || currentUser.role !== 'ADMIN') return;
+  loadAdminSummary();
+  switchAdminTab(activeAdminTab || 'trains');
 }
 
-function closeAdminModal() {
-  document.getElementById('admin-modal').style.display = 'none';
+async function loadAdminSummary() {
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/admin/summary`);
+    if (!res.ok) return;
+    const s = await res.json();
+    const setVal = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = val;
+    };
+    setVal('kpi-trains', Number(s.train_count || 0).toLocaleString());
+    setVal('kpi-stations', Number(s.station_count || 0).toLocaleString());
+    setVal('kpi-users', Number(s.user_count || 0).toLocaleString());
+    setVal('kpi-logs', Number(s.search_log_count || 0).toLocaleString());
+    setVal('kpi-reload', `${s.snapshot_reload_ms ?? '—'} ms`);
+  } catch (e) {
+    console.error('Error loading admin summary:', e);
+  }
 }
 
 function switchAdminTab(tab) {
+  activeAdminTab = tab;
   document.querySelectorAll('.admin-tab').forEach(t => t.classList.remove('active'));
-  document.getElementById(`admin-tab-${tab}`).classList.add('active');
+  const tabBtn = document.getElementById(`admin-tab-${tab}`);
+  if (tabBtn) tabBtn.classList.add('active');
 
-  document.getElementById('admin-view-trains').style.display = tab === 'trains' ? 'block' : 'none';
-  document.getElementById('admin-view-smtp').style.display = tab === 'smtp' ? 'block' : 'none';
+  ['trains', 'users', 'logs', 'smtp', 'system'].forEach(v => {
+    const el = document.getElementById(`admin-view-${v}`);
+    if (el) el.style.display = v === tab ? 'block' : 'none';
+  });
 
-  if (tab === 'smtp') {
-    loadSmtpConfig();
-  }
+  if (tab === 'trains') loadAdminTrains();
+  else if (tab === 'users') loadAdminUsers();
+  else if (tab === 'logs') loadAdminLogs();
+  else if (tab === 'smtp') loadSmtpConfig();
+  else if (tab === 'system') loadAdminSystemHealth();
+}
+
+function setAdminDayFilter(day) {
+  adminDayFilter = day;
+  adminPage = 1;
+  document.querySelectorAll('.day-chip').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.day === day);
+  });
+  loadAdminTrains();
+}
+
+function changeAdminPage(delta) {
+  const next = adminPage + delta;
+  if (next < 1 || next > adminTotalPages) return;
+  adminPage = next;
+  loadAdminTrains();
 }
 
 function debounceAdminTrainSearch() {
   clearTimeout(adminSearchTimer);
+  adminPage = 1;
   adminSearchTimer = setTimeout(loadAdminTrains, 250);
 }
 
 async function loadAdminTrains() {
-  const search = document.getElementById('admin-train-search').value.trim();
+  const searchEl = document.getElementById('admin-train-search');
   const tbody = document.getElementById('admin-trains-tbody');
-  tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #94a3b8; padding: 1.5rem;">Loading timetable...</td></tr>';
+  if (!tbody) return;
+  const search = searchEl ? searchEl.value.trim() : '';
+  tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #94a3b8; padding: 1.5rem;">Loading timetable...</td></tr>';
 
   try {
-    const res = await fetch(`${API_BASE}/api/v1/admin/trains?search=${encodeURIComponent(search)}&limit=50`);
+    const res = await fetch(`${API_BASE}/api/v1/admin/trains?search=${encodeURIComponent(search)}&day=${encodeURIComponent(adminDayFilter)}&page=${adminPage}&limit=25`);
     const data = await res.json();
     adminTrainsCache = data.trains || [];
+    adminTotalPages = data.total_pages || 1;
+
+    const infoEl = document.getElementById('admin-pagination-info');
+    if (infoEl) {
+      infoEl.textContent = `Page ${data.page || 1} of ${adminTotalPages} (${data.total || 0} matching trains)`;
+    }
+    const prevBtn = document.getElementById('admin-prev-btn');
+    const nextBtn = document.getElementById('admin-next-btn');
+    if (prevBtn) prevBtn.disabled = adminPage <= 1;
+    if (nextBtn) nextBtn.disabled = adminPage >= adminTotalPages;
 
     if (adminTrainsCache.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #94a3b8; padding: 1.5rem;">No trains found.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #94a3b8; padding: 1.5rem;">No trains match the current filter.</td></tr>';
       return;
     }
 
     tbody.innerHTML = adminTrainsCache.map(t => `
       <tr>
-        <td><strong>${t.train_no}</strong></td>
-        <td>${t.train_name}</td>
-        <td>${t.source} → ${t.destination}</td>
+        <td><span class="train-no-badge">${t.train_no}</span></td>
+        <td><strong>${t.train_name}</strong></td>
+        <td>
+          <div><strong>${t.source}</strong> → <strong>${t.destination}</strong></div>
+          <small style="color: #64748b;">${t.source_name || ''} to ${t.destination_name || ''}</small>
+        </td>
         <td><span class="badge" style="background: #f1f5f9; color: #475569;">${t.stops_count} stops</span></td>
-        <td><small style="color: #64748b;">${(t.running_days || []).join(', ')}</small></td>
+        <td><span style="font-family: var(--font-mono); font-size: 0.8rem;">${t.distance_km || 0} km</span></td>
+        <td><small style="color: #475569; font-weight: 600;">${(t.running_days || []).join(', ')}</small></td>
         <td>
           <div class="admin-row-actions">
             <button type="button" class="edit-btn-xs" onclick="editAdminTrain('${t.train_no}')">Edit</button>
@@ -1008,26 +1070,236 @@ async function loadAdminTrains() {
     `).join('');
 
   } catch (err) {
-    tbody.innerHTML = `<tr><td colspan="6" style="color: #dc2626; text-align: center; padding: 1rem;">Failed to load trains: ${err.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" style="color: #dc2626; text-align: center; padding: 1rem;">Failed to load trains: ${err.message}</td></tr>`;
   }
 }
 
 async function rebuildPersistentIndex() {
   const btn = document.getElementById('admin-rebuild-btn');
-  btn.disabled = true;
-  btn.innerHTML = 'Rebuilding Snapshot...';
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = 'Rebuilding Snapshot...';
+  }
 
   try {
     const res = await fetch(`${API_BASE}/api/v1/admin/rebuild-index`, { method: 'POST' });
     const data = await res.json();
-    btn.disabled = false;
-    btn.innerHTML = 'Rebuild Index Snapshot';
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = 'Rebuild Index Snapshot';
+    }
 
-    showToast(`Persistent Index Snapshot rebuilt in ${data.reload_ms} ms!`, 'success', 6000);
+    showToast(`Persistent Index Snapshot rebuilt in ${data.reload_ms} ms.`, 'success', 5000);
+    loadAdminSummary();
+    if (activeAdminTab === 'system') loadAdminSystemHealth();
   } catch (err) {
-    btn.disabled = false;
-    btn.innerHTML = 'Rebuild Index Snapshot';
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = 'Rebuild Index Snapshot';
+    }
     showToast(`Rebuild failed: ${err.message}`, 'error');
+  }
+}
+
+// ================= Admin Users & Role Access =================
+
+function debounceAdminUserSearch() {
+  clearTimeout(adminUserSearchTimer);
+  adminUserSearchTimer = setTimeout(loadAdminUsers, 250);
+}
+
+async function loadAdminUsers() {
+  const searchEl = document.getElementById('admin-user-search');
+  const tbody = document.getElementById('admin-users-tbody');
+  if (!tbody) return;
+  const search = searchEl ? searchEl.value.trim() : '';
+  tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #94a3b8; padding: 1.5rem;">Loading registered accounts...</td></tr>';
+
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/admin/users?search=${encodeURIComponent(search)}`);
+    const data = await res.json();
+    const users = data.users || [];
+
+    if (users.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #94a3b8; padding: 1.5rem;">No users found.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = users.map(u => {
+      const isPrimaryAdmin = u.email === 'admin@railsearch.in';
+      const nextRole = u.role === 'ADMIN' ? 'USER' : 'ADMIN';
+      const roleBadge = u.role === 'ADMIN'
+        ? '<span class="badge" style="background: #fef3c7; color: #b45309;">ADMIN</span>'
+        : '<span class="badge" style="background: #eff6ff; color: #1d4ed8;">USER</span>';
+      return `
+        <tr>
+          <td>#${u.user_id}</td>
+          <td><strong>${u.full_name}</strong></td>
+          <td>${u.email}</td>
+          <td>${u.mobile}</td>
+          <td><small style="color: #64748b;">${u.gender} / ${u.dob}</small></td>
+          <td>${roleBadge}</td>
+          <td>
+            ${isPrimaryAdmin
+              ? '<small style="color: #94a3b8; font-weight: 600;">Primary Admin</small>'
+              : `<div class="admin-row-actions">
+                  <button type="button" class="edit-btn-xs" onclick="toggleAdminUserRole(${u.user_id}, '${nextRole}')">${u.role === 'ADMIN' ? 'Set User' : 'Make Admin'}</button>
+                  <button type="button" class="delete-btn-xs" onclick="deleteAdminUser(${u.user_id}, '${u.email}')">Remove</button>
+                </div>`
+            }
+          </td>
+        </tr>
+      `;
+    }).join('');
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="7" style="color: #dc2626; text-align: center; padding: 1rem;">Failed to load users: ${err.message}</td></tr>`;
+  }
+}
+
+async function toggleAdminUserRole(userId, nextRole) {
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/admin/users/${userId}/role`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role: nextRole })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data.message || 'Role update failed', 'error');
+      return;
+    }
+    showToast(data.message, 'success');
+    loadAdminUsers();
+  } catch (e) {
+    showToast(`Error: ${e.message}`, 'error');
+  }
+}
+
+async function deleteAdminUser(userId, email) {
+  if (!confirm(`Remove user account ${email}?`)) return;
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/admin/users/${userId}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data.message || 'Delete failed', 'error');
+      return;
+    }
+    showToast(data.message, 'info');
+    loadAdminUsers();
+    loadAdminSummary();
+  } catch (e) {
+    showToast(`Error: ${e.message}`, 'error');
+  }
+}
+
+// ================= Admin Search Telemetry & Data Issues =================
+
+async function loadAdminLogs() {
+  const logsBody = document.getElementById('admin-logs-tbody');
+  const issuesBody = document.getElementById('admin-issues-tbody');
+  if (!logsBody) return;
+
+  try {
+    const [logsRes, issuesRes] = await Promise.all([
+      fetch(`${API_BASE}/api/v1/admin/logs?limit=50`),
+      fetch(`${API_BASE}/api/v1/admin/data-issues?limit=50`)
+    ]);
+    const logsData = await logsRes.json();
+    const issuesData = await issuesRes.json();
+
+    document.getElementById('tele-total').textContent = logsData.total || 0;
+    document.getElementById('tele-avg').textContent = `${logsData.avg_ms || 0} ms`;
+    document.getElementById('tele-errors').textContent = logsData.error_count || 0;
+
+    const logs = logsData.logs || [];
+    if (logs.length === 0) {
+      logsBody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #94a3b8; padding: 1.5rem;">No search queries recorded yet.</td></tr>';
+    } else {
+      logsBody.innerHTML = logs.map(l => {
+        const stColor = l.status_code >= 400 ? '#dc2626' : '#059669';
+        return `
+          <tr>
+            <td>#${l.log_id}</td>
+            <td><span class="badge" style="background: #f1f5f9; color: #334155;">${l.request_type}</span></td>
+            <td><code style="font-size: 0.78rem; color: #334155;">${l.params}</code></td>
+            <td><strong style="color: ${stColor};">${l.status_code}</strong></td>
+            <td style="font-family: var(--font-mono);">${Number(l.response_ms).toFixed(2)} ms</td>
+            <td><small style="color: #64748b;">${(l.created_at || '').replace('T', ' ').slice(0, 19)}</small></td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    const issues = issuesData.issues || [];
+    if (issuesBody) {
+      if (issues.length === 0) {
+        issuesBody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: #059669; padding: 1rem;">Zero data integrity issues detected in active dataset.</td></tr>';
+      } else {
+        issuesBody.innerHTML = issues.map(i => `
+          <tr>
+            <td>#${i.issue_id}</td>
+            <td>${i.entity_type}</td>
+            <td><strong>${i.entity_ref}</strong></td>
+            <td>${i.issue_type}</td>
+            <td><small style="color: #64748b;">${(i.detected_at || '').replace('T', ' ').slice(0, 19)}</small></td>
+          </tr>
+        `).join('');
+      }
+    }
+  } catch (e) {
+    logsBody.innerHTML = `<tr><td colspan="6" style="color: #dc2626; text-align: center; padding: 1rem;">Failed to load telemetry: ${e.message}</td></tr>`;
+  }
+}
+
+async function clearAdminLogs() {
+  if (!confirm('Clear all search telemetry records from SEARCH_LOG?')) return;
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/admin/logs`, { method: 'DELETE' });
+    const data = await res.json();
+    showToast(data.message || 'Logs cleared.', 'info');
+    loadAdminLogs();
+    loadAdminSummary();
+  } catch (e) {
+    showToast(`Failed to clear logs: ${e.message}`, 'error');
+  }
+}
+
+// ================= Admin System & Workers Monitor =================
+
+async function loadAdminSystemHealth() {
+  const grid = document.getElementById('admin-system-grid');
+  if (!grid) return;
+  grid.innerHTML = '<div style="color: #64748b;">Fetching live engine telemetry...</div>';
+
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/health`);
+    const h = await res.json();
+    const db = h.database_and_index || {};
+    const workers = h.worker_pids || {};
+
+    grid.innerHTML = `
+      <div class="sys-card">
+        <h4>Engine E4 & E3 (Gateway & Orchestrator)</h4>
+        <div class="sys-kv"><span>Gateway Status</span><strong style="color: #059669;">${h.status}</strong></div>
+        <div class="sys-kv"><span>Gateway Process PID</span><strong>${h.gateway_pid}</strong></div>
+        <div class="sys-kv"><span>Watchdog Timeout</span><strong>3.0s Ceiling (NFR-01)</strong></div>
+      </div>
+      <div class="sys-card">
+        <h4>Engine E1 (Route Worker Pool)</h4>
+        ${Object.entries(workers).map(([k, v]) => `
+          <div class="sys-kv"><span>${k}</span><strong>PID ${v}</strong></div>
+        `).join('') || '<div class="sys-kv"><span>Workers</span><strong>On-Demand Pool</strong></div>'}
+        <div class="sys-kv"><span>Graph Algorithms</span><strong>Dijkstra, BFS, DFS</strong></div>
+      </div>
+      <div class="sys-card">
+        <h4>Engine E2 (SQLite WAL & Persistent Index)</h4>
+        <div class="sys-kv"><span>Index Status</span><strong style="color: #059669;">${db.status || 'UP'}</strong></div>
+        <div class="sys-kv"><span>Binary Snapshot Size</span><strong>${db.index_size_mb || 0} MB</strong></div>
+        <div class="sys-kv"><span>Snapshot Reload</span><strong>${db.snapshot_reload_ms || 0} ms (&lt; 50ms NFR)</strong></div>
+      </div>
+    `;
+  } catch (e) {
+    grid.innerHTML = `<div style="color: #dc2626;">Error loading health data: ${e.message}</div>`;
   }
 }
 
@@ -1157,8 +1429,9 @@ async function handleSaveTrain(e) {
     }
 
     closeTrainEditorModal();
-    showToast(`Train ${trainNo} saved & index updated successfully!`, 'success');
+    showToast(`Train ${trainNo} saved & index updated successfully.`, 'success');
     loadAdminTrains();
+    loadAdminSummary();
 
   } catch (err) {
     btn.disabled = false;
@@ -1180,6 +1453,7 @@ async function deleteAdminTrain(trainNo) {
     if (res.ok) {
       showToast(`Train ${trainNo} deleted successfully.`, 'info');
       loadAdminTrains();
+      loadAdminSummary();
     } else {
       showToast(data.detail || 'Delete failed', 'error');
     }
@@ -1197,8 +1471,32 @@ async function loadSmtpConfig() {
     document.getElementById('smtp-app-password').value = cfg.smtp_password || '';
     document.getElementById('smtp-host').value = cfg.smtp_host || 'smtp.gmail.com';
     document.getElementById('smtp-port').value = cfg.smtp_port || 587;
+
+    const badge = document.getElementById('smtp-status-badge');
+    if (badge) {
+      if (cfg.smtp_user && cfg.has_password) {
+        badge.textContent = 'Live SMTP Active';
+        badge.className = 'smtp-badge ok';
+      } else {
+        badge.textContent = 'Simulation Mode';
+        badge.className = 'smtp-badge warn';
+      }
+    }
   } catch (e) {
     console.error('Error fetching SMTP config:', e);
+  }
+}
+
+function toggleSmtpPassVis() {
+  const input = document.getElementById('smtp-app-password');
+  const btn = document.querySelector('.toggle-vis-btn');
+  if (!input || !btn) return;
+  if (input.type === 'password') {
+    input.type = 'text';
+    btn.textContent = 'Hide';
+  } else {
+    input.type = 'password';
+    btn.textContent = 'Show';
   }
 }
 
@@ -1228,11 +1526,44 @@ async function handleSaveSmtp(e) {
     btn.disabled = false;
     btn.innerHTML = 'Save & Update SMTP Credentials';
 
-    showToast('Gmail SMTP credentials updated successfully!', 'success');
+    showToast('Gmail SMTP credentials updated successfully.', 'success');
+    loadSmtpConfig();
   } catch (err) {
     btn.disabled = false;
     btn.innerHTML = 'Save & Update SMTP Credentials';
     showToast(`Failed to save SMTP: ${err.message}`, 'error');
+  }
+}
+
+async function handleSendTestSmtp() {
+  const recipientEl = document.getElementById('smtp-test-recipient');
+  const btn = document.getElementById('send-smtp-test-btn');
+  const recipient = recipientEl ? recipientEl.value.trim() : '';
+  if (!recipient || !recipient.includes('@')) {
+    showToast('Please enter a valid recipient email address.', 'warning');
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'Sending Test Email...';
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/admin/smtp-test`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recipient_email: recipient })
+    });
+    const data = await res.json();
+    btn.disabled = false;
+    btn.textContent = 'Send Test OTP Email';
+    if (!res.ok) {
+      showToast(data.message || 'SMTP test failed', 'error');
+      return;
+    }
+    showToast(data.message || `Test OTP email sent to ${recipient}.`, 'success');
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = 'Send Test OTP Email';
+    showToast(`Test failed: ${err.message}`, 'error');
   }
 }
 

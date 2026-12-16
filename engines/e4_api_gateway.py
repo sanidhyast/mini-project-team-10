@@ -94,6 +94,12 @@ class SmtpConfigRequest(BaseModel):
     smtp_host: Optional[str] = "smtp.gmail.com"
     smtp_port: Optional[int] = 587
 
+class SmtpTestRequest(BaseModel):
+    recipient_email: str
+
+class UserRoleUpdateRequest(BaseModel):
+    role: str
+
 class TrainStopItem(BaseModel):
     station_code: str
     stop_seq: int
@@ -311,12 +317,13 @@ async def login_api(payload: LoginRequest):
 
 @app.get("/api/v1/admin/trains")
 async def admin_list_trains_api(
-    search: Optional[str] = Query("", description="Train number or name substring"),
+    search: Optional[str] = Query("", description="Train number, name, or station code"),
+    day: Optional[str] = Query("ALL", description="Filter by running day MON-SUN or ALL"),
     page: int = Query(1, ge=1),
     limit: int = Query(25, ge=1, le=100)
 ):
     svc = get_gateway_index_service()
-    return svc.admin_list_trains(search=search or "", page=page, limit=limit)
+    return svc.admin_list_trains(search=search or "", day=day or "ALL", page=page, limit=limit)
 
 @app.get("/api/v1/admin/trains/{train_no}")
 async def admin_get_train_api(train_no: str):
@@ -383,14 +390,67 @@ async def get_smtp_config_api():
 
 @app.post("/api/v1/admin/smtp-config")
 async def save_smtp_config_api(payload: SmtpConfigRequest):
-    from engines.email_service import save_smtp_config
+    from engines.email_service import get_smtp_config, save_smtp_config
+    pwd = payload.smtp_password
+    if pwd == "********":
+        pwd = get_smtp_config().get("smtp_password", "")
     res = save_smtp_config(
         payload.smtp_user,
-        payload.smtp_password,
+        pwd,
         payload.smtp_host or "smtp.gmail.com",
         payload.smtp_port or 587
     )
     return res
+
+@app.post("/api/v1/admin/smtp-test")
+async def test_smtp_config_api(payload: SmtpTestRequest):
+    from engines.email_service import send_otp_email
+    res = send_otp_email(payload.recipient_email.strip(), "123456", "System Administrator (Test)")
+    if res.get("warning"):
+        return JSONResponse(status_code=400, content={"status": "ERROR", "message": res["warning"]})
+    return {"status": "SUCCESS", "message": res.get("message", "Test email dispatched.")}
+
+@app.get("/api/v1/admin/summary")
+async def admin_summary_api():
+    svc = get_gateway_index_service()
+    return svc.admin_get_dashboard_summary()
+
+@app.get("/api/v1/admin/users")
+async def admin_list_users_api(search: Optional[str] = Query("", description="Filter users by name, email, or mobile")):
+    svc = get_gateway_index_service()
+    return svc.admin_list_users(search=search or "")
+
+@app.put("/api/v1/admin/users/{user_id}/role")
+async def admin_update_user_role_api(user_id: int, payload: UserRoleUpdateRequest):
+    svc = get_gateway_index_service()
+    ok, msg = svc.admin_update_user_role(user_id, payload.role)
+    if not ok:
+        return JSONResponse(status_code=400, content={"status": "ERROR", "message": msg})
+    return {"status": "SUCCESS", "message": msg}
+
+@app.delete("/api/v1/admin/users/{user_id}")
+async def admin_delete_user_api(user_id: int):
+    svc = get_gateway_index_service()
+    ok, msg = svc.admin_delete_user(user_id)
+    if not ok:
+        return JSONResponse(status_code=400, content={"status": "ERROR", "message": msg})
+    return {"status": "SUCCESS", "message": msg}
+
+@app.get("/api/v1/admin/logs")
+async def admin_get_logs_api(limit: int = Query(50, ge=1, le=200)):
+    svc = get_gateway_index_service()
+    return svc.admin_get_search_logs(limit=limit)
+
+@app.delete("/api/v1/admin/logs")
+async def admin_clear_logs_api():
+    svc = get_gateway_index_service()
+    deleted = svc.admin_clear_search_logs()
+    return {"status": "SUCCESS", "message": f"Cleared {deleted} search telemetry record(s)."}
+
+@app.get("/api/v1/admin/data-issues")
+async def admin_get_data_issues_api(limit: int = Query(50, ge=1, le=200)):
+    svc = get_gateway_index_service()
+    return {"issues": svc.admin_get_data_issues(limit=limit)}
 
 # Mount static frontend
 if os.path.exists(FRONTEND_DIR):

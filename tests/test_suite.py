@@ -419,6 +419,29 @@ class RailSearchTestSuite(unittest.TestCase):
         self.assertEqual(bfs.get("path"), ["UBL", "DVG", "SMET"])
         self.assertGreater(data.get("dfs_corridors_count", 0), 10, "DFS should discover alternative corridor paths")
 
+    def test_25_extended_admin_endpoints(self):
+        """Query 25: Extended Admin Workspace APIs (summary KPIs, users list, logs, data issues, day filter)."""
+        res_sum = self.client.get("/api/v1/admin/summary")
+        self.assertEqual(res_sum.status_code, 200)
+        self.assertIn("user_count", res_sum.json())
+
+        res_users = self.client.get("/api/v1/admin/users")
+        self.assertEqual(res_users.status_code, 200)
+        self.assertGreaterEqual(res_users.json().get("total", 0), 1)
+
+        res_logs = self.client.get("/api/v1/admin/logs?limit=10")
+        self.assertEqual(res_logs.status_code, 200)
+        self.assertIn("logs", res_logs.json())
+
+        res_issues = self.client.get("/api/v1/admin/data-issues?limit=10")
+        self.assertEqual(res_issues.status_code, 200)
+        self.assertIn("issues", res_issues.json())
+
+        res_day = self.client.get("/api/v1/admin/trains?day=SUN&limit=5")
+        self.assertEqual(res_day.status_code, 200)
+        for t in res_day.json().get("trains", []):
+            self.assertIn("SUN", t.get("running_days", []))
+
 if __name__ == "__main__":
     import multiprocessing as mp
     mp.freeze_support()
