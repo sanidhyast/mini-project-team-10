@@ -1,3 +1,10 @@
+function adminFetch(path, options = {}) {
+  const token = localStorage.getItem('railsearch_token');
+  const headers = { ...(options.headers || {}) };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return fetch(`${API_BASE}${path}`, { ...options, headers });
+}
+
 function refreshAdminWorkspace() {
   if (!currentUser || currentUser.role !== 'ADMIN') return;
   loadAdminSummary();
@@ -6,7 +13,7 @@ function refreshAdminWorkspace() {
 
 async function loadAdminSummary() {
   try {
-    const res = await fetch(`${API_BASE}/api/v1/admin/summary`);
+    const res = await adminFetch('/api/v1/admin/summary');
     if (!res.ok) return;
     const s = await res.json();
     const setVal = (id, val) => {
@@ -69,7 +76,7 @@ async function loadAdminTrains() {
   tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #94a3b8; padding: 1.5rem;">Loading timetable...</td></tr>';
 
   try {
-    const res = await fetch(`${API_BASE}/api/v1/admin/trains?search=${encodeURIComponent(search)}&day=${encodeURIComponent(adminDayFilter)}&page=${adminPage}&limit=25`);
+    const res = await adminFetch(`/api/v1/admin/trains?search=${encodeURIComponent(search)}&day=${encodeURIComponent(adminDayFilter)}&page=${adminPage}&limit=25`);
     const data = await res.json();
     adminTrainsCache = data.trains || [];
     adminTotalPages = data.total_pages || 1;
@@ -121,7 +128,7 @@ async function rebuildPersistentIndex() {
   }
 
   try {
-    const res = await fetch(`${API_BASE}/api/v1/admin/rebuild-index`, { method: 'POST' });
+    const res = await adminFetch('/api/v1/admin/rebuild-index', { method: 'POST' });
     const data = await res.json();
     if (btn) {
       btn.disabled = false;
