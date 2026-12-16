@@ -222,7 +222,7 @@ async function handleRegisterStep2(e) {
 
     document.getElementById('register-step2-form').style.display = 'none';
     document.getElementById('register-step3-form').style.display = 'block';
-    document.getElementById('register-modal-title').textContent = 'Set Your Password';
+    document.getElementById('register-modal-title').textContent = 'Create Account Password';
     document.getElementById('register-step-sub').textContent = 'Step 3 of 3: Choose a secure password';
     document.getElementById('reg-password').focus();
 
