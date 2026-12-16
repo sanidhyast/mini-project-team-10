@@ -1639,18 +1639,6 @@ body {
   color: #1d4ed8;
 }
 
-.admin-quick-fill {
-  background: #fffbeb;
-  border: 1px dashed #f59e0b;
-  border-radius: var(--radius-sm);
-  padding: 0.5rem 0.75rem;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 0.75rem;
-  margin-top: 0.5rem;
-}
-
 .admin-workspace {
   display: flex;
   flex-direction: column;
