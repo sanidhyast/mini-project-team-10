@@ -74,16 +74,20 @@ function hideLoading() {
   document.getElementById('loading-state').style.display = 'none';
 }
 
-function renderValidationError(msg) {
+function _renderResultBox(html) {
   const container = document.getElementById('results-container');
   container.style.display = 'block';
+  container.innerHTML = html;
+}
+
+function renderValidationError(msg) {
   const banner = document.getElementById('status-banner');
   banner.style.display = 'flex';
   document.getElementById('banner-mode-badge').className = 'mode-badge error';
   document.getElementById('banner-mode-badge').textContent = '400 VALIDATION ERROR';
   document.getElementById('banner-text').textContent = msg;
 
-  container.innerHTML = `
+  _renderResultBox(`
     <div class="empty-state">
       <div class="empty-icon-box" style="background: #fef2f2;">
         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
@@ -91,13 +95,11 @@ function renderValidationError(msg) {
       <h3>Validation Error</h3>
       <p style="color: #dc2626; font-weight: 600;">${msg}</p>
     </div>
-  `;
+  `);
 }
 
 function renderServerError(msg) {
-  const container = document.getElementById('results-container');
-  container.style.display = 'block';
-  container.innerHTML = `
+  _renderResultBox(`
     <div class="empty-state">
       <div class="empty-icon-box" style="background: #fef2f2;">
         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
@@ -105,13 +107,11 @@ function renderServerError(msg) {
       <h3>Search Error</h3>
       <p style="color: #64748b;">${msg}</p>
     </div>
-  `;
+  `);
 }
 
 function renderEmptyState(code, msg) {
-  const container = document.getElementById('results-container');
-  container.style.display = 'block';
-  container.innerHTML = `
+  _renderResultBox(`
     <div class="empty-state">
       <div class="empty-icon-box">
         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
@@ -119,7 +119,7 @@ function renderEmptyState(code, msg) {
       <h3>${code}</h3>
       <p>${msg}</p>
     </div>
-  `;
+  `);
 }
 
 function showToast(msg, type = 'info', duration = 4000) {
