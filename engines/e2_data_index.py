@@ -68,90 +68,82 @@ class DataIndexService:
     def create_schema(self, conn: sqlite3.Connection, force_drop: bool = False):
         with conn:
             if force_drop:
-                conn.executescript("""
-                DROP TABLE IF EXISTS TRAIN_STOP;
-                DROP TABLE IF EXISTS RUNNING_DAY;
-                DROP TABLE IF EXISTS TRAIN;
-                DROP TABLE IF EXISTS STATION;
-                """)
-            conn.executescript("""
-            CREATE TABLE IF NOT EXISTS STATION (
-                station_code TEXT PRIMARY KEY,
-                station_name TEXT NOT NULL,
-                city TEXT
-            );
-
-            CREATE TABLE IF NOT EXISTS TRAIN (
-                train_no TEXT PRIMARY KEY,
-                train_name TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS TRAIN_STOP (
-                stop_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                train_no TEXT NOT NULL,
-                station_code TEXT NOT NULL,
-                stop_seq INTEGER NOT NULL,
-                arrival_time TEXT,
-                departure_time TEXT,
-                day_no INTEGER DEFAULT 1,
-                distance_km REAL DEFAULT 0.0,
-                UNIQUE(train_no, stop_seq),
-                UNIQUE(train_no, station_code),
-                FOREIGN KEY(train_no) REFERENCES TRAIN(train_no),
-                FOREIGN KEY(station_code) REFERENCES STATION(station_code)
-            );
-
-            CREATE INDEX IF NOT EXISTS idx_train_stop_lookup ON TRAIN_STOP(station_code, train_no, stop_seq);
-            CREATE INDEX IF NOT EXISTS idx_train_seq ON TRAIN_STOP(train_no, stop_seq);
-
-            CREATE TABLE IF NOT EXISTS RUNNING_DAY (
-                train_no TEXT NOT NULL,
-                day_of_week TEXT NOT NULL,
-                PRIMARY KEY(train_no, day_of_week),
-                FOREIGN KEY(train_no) REFERENCES TRAIN(train_no)
-            );
-
-            CREATE TABLE IF NOT EXISTS SEARCH_LOG (
-                log_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                request_type TEXT NOT NULL,
-                params TEXT NOT NULL,
-                status_code INTEGER NOT NULL,
-                response_ms REAL NOT NULL,
-                created_at TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS DATA_ISSUE (
-                issue_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                entity_type TEXT NOT NULL,
-                entity_ref TEXT NOT NULL,
-                issue_type TEXT NOT NULL,
-                detected_at TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS USER (
-                user_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                full_name TEXT NOT NULL,
-                mobile TEXT NOT NULL UNIQUE,
-                email TEXT NOT NULL UNIQUE,
-                dob TEXT NOT NULL,
-                gender TEXT NOT NULL,
-                password_hash TEXT NOT NULL,
-                salt TEXT NOT NULL,
-                role TEXT DEFAULT 'USER',
-                created_at TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS OTP_RECORD (
-                email TEXT PRIMARY KEY,
-                otp TEXT NOT NULL,
-                full_name TEXT NOT NULL,
-                mobile TEXT NOT NULL,
-                dob TEXT NOT NULL,
-                gender TEXT NOT NULL,
-                verified INTEGER DEFAULT 0,
-                expires_at REAL NOT NULL
-            );
-            """)
+                conn.executescript((
+                "DROP TABLE IF EXISTS TRAIN_STOP; "
+                "DROP TABLE IF EXISTS RUNNING_DAY; "
+                "DROP TABLE IF EXISTS TRAIN; "
+                "DROP TABLE IF EXISTS STATION; "
+            ))
+            conn.executescript((
+                "CREATE TABLE IF NOT EXISTS STATION ( "
+                "station_code TEXT PRIMARY KEY, "
+                "station_name TEXT NOT NULL, "
+                "city TEXT "
+                "); "
+                "CREATE TABLE IF NOT EXISTS TRAIN ( "
+                "train_no TEXT PRIMARY KEY, "
+                "train_name TEXT NOT NULL "
+                "); "
+                "CREATE TABLE IF NOT EXISTS TRAIN_STOP ( "
+                "stop_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                "train_no TEXT NOT NULL, "
+                "station_code TEXT NOT NULL, "
+                "stop_seq INTEGER NOT NULL, "
+                "arrival_time TEXT, "
+                "departure_time TEXT, "
+                "day_no INTEGER DEFAULT 1, "
+                "distance_km REAL DEFAULT 0.0, "
+                "UNIQUE(train_no, stop_seq), "
+                "UNIQUE(train_no, station_code), "
+                "FOREIGN KEY(train_no) REFERENCES TRAIN(train_no), "
+                "FOREIGN KEY(station_code) REFERENCES STATION(station_code) "
+                "); "
+                "CREATE INDEX IF NOT EXISTS idx_train_stop_lookup ON TRAIN_STOP(station_code, train_no, stop_seq); "
+                "CREATE INDEX IF NOT EXISTS idx_train_seq ON TRAIN_STOP(train_no, stop_seq); "
+                "CREATE TABLE IF NOT EXISTS RUNNING_DAY ( "
+                "train_no TEXT NOT NULL, "
+                "day_of_week TEXT NOT NULL, "
+                "PRIMARY KEY(train_no, day_of_week), "
+                "FOREIGN KEY(train_no) REFERENCES TRAIN(train_no) "
+                "); "
+                "CREATE TABLE IF NOT EXISTS SEARCH_LOG ( "
+                "log_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                "request_type TEXT NOT NULL, "
+                "params TEXT NOT NULL, "
+                "status_code INTEGER NOT NULL, "
+                "response_ms REAL NOT NULL, "
+                "created_at TEXT NOT NULL "
+                "); "
+                "CREATE TABLE IF NOT EXISTS DATA_ISSUE ( "
+                "issue_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                "entity_type TEXT NOT NULL, "
+                "entity_ref TEXT NOT NULL, "
+                "issue_type TEXT NOT NULL, "
+                "detected_at TEXT NOT NULL "
+                "); "
+                "CREATE TABLE IF NOT EXISTS USER ( "
+                "user_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                "full_name TEXT NOT NULL, "
+                "mobile TEXT NOT NULL UNIQUE, "
+                "email TEXT NOT NULL UNIQUE, "
+                "dob TEXT NOT NULL, "
+                "gender TEXT NOT NULL, "
+                "password_hash TEXT NOT NULL, "
+                "salt TEXT NOT NULL, "
+                "role TEXT DEFAULT 'USER', "
+                "created_at TEXT NOT NULL "
+                "); "
+                "CREATE TABLE IF NOT EXISTS OTP_RECORD ( "
+                "email TEXT PRIMARY KEY, "
+                "otp TEXT NOT NULL, "
+                "full_name TEXT NOT NULL, "
+                "mobile TEXT NOT NULL, "
+                "dob TEXT NOT NULL, "
+                "gender TEXT NOT NULL, "
+                "verified INTEGER DEFAULT 0, "
+                "expires_at REAL NOT NULL "
+                "); "
+            ))
         self.seed_admin_user(conn)
         logging.info("SQLite schema verified/created successfully.")
 
@@ -165,8 +157,10 @@ class DataIndexService:
                 p_hash, salt = hash_password("admin123")
                 with conn:
                     conn.execute(
-                        """INSERT INTO USER (full_name, mobile, email, dob, gender, password_hash, salt, role, created_at)
-                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                "INSERT INTO USER (full_name, mobile, email, dob, gender, password_hash, salt, role, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            ),
                         ("System Administrator", "admin", "admin@railsearch.in", "1990-01-01", "Other", p_hash, salt, "ADMIN", now)
                     )
                 logging.info("Pre-seeded Admin account (username: admin / admin@railsearch.in, pass: admin123).")
@@ -340,9 +334,11 @@ class DataIndexService:
 
         with conn:
             conn.executemany(
-                """INSERT OR IGNORE INTO TRAIN_STOP
-                   (train_no, station_code, stop_seq, arrival_time, departure_time, day_no, distance_km)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (
+                "INSERT OR IGNORE INTO TRAIN_STOP "
+                "(train_no, station_code, stop_seq, arrival_time, departure_time, day_no, distance_km) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?) "
+            ),
                 valid_stops
             )
         logging.info(f"Imported {len(valid_stops)} valid train stops.")
@@ -563,8 +559,10 @@ class DataIndexService:
 
             with conn:
                 conn.execute(
-                    """INSERT OR REPLACE INTO OTP_RECORD (email, otp, full_name, mobile, dob, gender, verified, expires_at)
-                       VALUES (?, ?, ?, ?, ?, ?, 0, ?)""",
+                    (
+                "INSERT OR REPLACE INTO OTP_RECORD (email, otp, full_name, mobile, dob, gender, verified, expires_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, 0, ?) "
+            ),
                     (em, otp, name, mob, d, gen, expires_at)
                 )
 
@@ -622,8 +620,10 @@ class DataIndexService:
 
             with conn:
                 conn.execute(
-                    """INSERT INTO USER (full_name, mobile, email, dob, gender, password_hash, salt, role, created_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, 'USER', ?)""",
+                    (
+                "INSERT INTO USER (full_name, mobile, email, dob, gender, password_hash, salt, role, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, 'USER', ?) "
+            ),
                     (row["full_name"], row["mobile"], em, row["dob"], row["gender"], p_hash, salt, now)
                 )
                 cur.execute("SELECT user_id, full_name, mobile, email, dob, gender, role, created_at FROM USER WHERE email = ?", (em,))
@@ -645,8 +645,10 @@ class DataIndexService:
         try:
             cur = conn.cursor()
             cur.execute(
-                """SELECT user_id, full_name, mobile, email, dob, gender, password_hash, salt, role, created_at
-                   FROM USER WHERE LOWER(email) = ? OR LOWER(mobile) = ?""",
+                (
+                "SELECT user_id, full_name, mobile, email, dob, gender, password_hash, salt, role, created_at "
+                "FROM USER WHERE LOWER(email) = ? OR LOWER(mobile) = ? "
+            ),
                 (ident, ident)
             )
             row = cur.fetchone()
@@ -697,23 +699,23 @@ class DataIndexService:
 
             offset = max(0, (page - 1) * limit)
             cur.execute(
-                f"""
-                SELECT
-                    t.train_no,
-                    t.train_name,
-                    (SELECT COUNT(*) FROM TRAIN_STOP ts WHERE ts.train_no = t.train_no) AS stops_count,
-                    (SELECT ts1.station_code FROM TRAIN_STOP ts1 WHERE ts1.train_no = t.train_no ORDER BY ts1.stop_seq ASC LIMIT 1) AS source,
-                    (SELECT ts2.station_code FROM TRAIN_STOP ts2 WHERE ts2.train_no = t.train_no ORDER BY ts2.stop_seq DESC LIMIT 1) AS destination,
-                    COALESCE(
-                        (SELECT MAX(ts3.distance_km) - MIN(ts3.distance_km) FROM TRAIN_STOP ts3 WHERE ts3.train_no = t.train_no),
-                        0.0
-                    ) AS distance_km,
-                    (SELECT GROUP_CONCAT(rd.day_of_week, ',') FROM RUNNING_DAY rd WHERE rd.train_no = t.train_no) AS days_csv
-                FROM TRAIN t
-                {where_sql}
-                ORDER BY t.train_no ASC
-                LIMIT ? OFFSET ?
-                """,
+                (
+                "SELECT "
+                "t.train_no, "
+                "t.train_name, "
+                "(SELECT COUNT(*) FROM TRAIN_STOP ts WHERE ts.train_no = t.train_no) AS stops_count, "
+                "(SELECT ts1.station_code FROM TRAIN_STOP ts1 WHERE ts1.train_no = t.train_no ORDER BY ts1.stop_seq ASC LIMIT 1) AS source, "
+                "(SELECT ts2.station_code FROM TRAIN_STOP ts2 WHERE ts2.train_no = t.train_no ORDER BY ts2.stop_seq DESC LIMIT 1) AS destination, "
+                "COALESCE( "
+                "(SELECT MAX(ts3.distance_km) - MIN(ts3.distance_km) FROM TRAIN_STOP ts3 WHERE ts3.train_no = t.train_no), "
+                "0.0 "
+                ") AS distance_km, "
+                "(SELECT GROUP_CONCAT(rd.day_of_week, ',') FROM RUNNING_DAY rd WHERE rd.train_no = t.train_no) AS days_csv "
+                "FROM TRAIN t "
+                f"{where_sql} "
+                "ORDER BY t.train_no ASC "
+                "LIMIT ? OFFSET ? "
+            ),
                 params + [limit, offset]
             )
             rows = cur.fetchall()
@@ -762,12 +764,14 @@ class DataIndexService:
             running = sorted([r["day_of_week"] for r in cur.fetchall()], key=lambda d: day_order.get(d, 99))
 
             cur.execute(
-                """SELECT ts.station_code, st.station_name, ts.stop_seq, ts.arrival_time,
-                          ts.departure_time, ts.day_no, ts.distance_km
-                   FROM TRAIN_STOP ts
-                   LEFT JOIN STATION st ON ts.station_code = st.station_code
-                   WHERE ts.train_no = ?
-                   ORDER BY ts.stop_seq ASC""",
+                (
+                "SELECT ts.station_code, st.station_name, ts.stop_seq, ts.arrival_time, "
+                "ts.departure_time, ts.day_no, ts.distance_km "
+                "FROM TRAIN_STOP ts "
+                "LEFT JOIN STATION st ON ts.station_code = st.station_code "
+                "WHERE ts.train_no = ? "
+                "ORDER BY ts.stop_seq ASC "
+            ),
                 (t_no,)
             )
             enriched_stops = [
@@ -845,9 +849,11 @@ class DataIndexService:
 
                 conn.execute("DELETE FROM TRAIN_STOP WHERE train_no = ?", (t_no,))
                 conn.executemany(
-                    """INSERT INTO TRAIN_STOP
-                       (train_no, station_code, stop_seq, arrival_time, departure_time, day_no, distance_km)
-                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                "INSERT INTO TRAIN_STOP "
+                "(train_no, station_code, stop_seq, arrival_time, departure_time, day_no, distance_km) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?) "
+            ),
                     clean_stops
                 )
 
@@ -946,16 +952,20 @@ class DataIndexService:
             cur = conn.cursor()
             if search.strip():
                 cur.execute(
-                    """SELECT user_id, full_name, mobile, email, dob, gender, role, created_at
-                       FROM USER
-                       WHERE LOWER(full_name) LIKE ? OR LOWER(email) LIKE ? OR LOWER(mobile) LIKE ?
-                       ORDER BY user_id DESC""",
+                    (
+                "SELECT user_id, full_name, mobile, email, dob, gender, role, created_at "
+                "FROM USER "
+                "WHERE LOWER(full_name) LIKE ? OR LOWER(email) LIKE ? OR LOWER(mobile) LIKE ? "
+                "ORDER BY user_id DESC "
+            ),
                     (q, q, q)
                 )
             else:
                 cur.execute(
-                    """SELECT user_id, full_name, mobile, email, dob, gender, role, created_at
-                       FROM USER ORDER BY user_id DESC"""
+                    (
+                "SELECT user_id, full_name, mobile, email, dob, gender, role, created_at "
+                "FROM USER ORDER BY user_id DESC "
+            )
                 )
             users = [dict(r) for r in cur.fetchall()]
             return {"total": len(users), "users": users}
