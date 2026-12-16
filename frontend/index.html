@@ -124,8 +124,8 @@
                 <div class="showcase-photo-scrim"></div>
                 <div class="showcase-overlay-content">
                   <span class="showcase-pill pill-orange">DIRECT EXPRESS SEARCH</span>
-                  <h3>Fast Deterministic Railway Search</h3>
-                  <p>Lookup direct trains across 8,539 stations and 1,656 schedules in milliseconds using an in-memory inverted index.</p>
+                  <h3>Fast Direct Train Search</h3>
+                  <p>Lookup direct trains across 8,541 stations and 1,656 schedules using an in-memory station index.</p>
                   <div class="showcase-mini-card">
                     <div class="mini-route-row">
                       <span class="mini-code">SBC</span>
@@ -141,7 +141,7 @@
                 <div class="showcase-feature-content">
                   <span class="showcase-pill pill-sky">CONNECTING JOURNEY</span>
                   <h3>Smart Two-Leg Transfers</h3>
-                  <p>When no direct train exists, Dijkstra and BFS discover optimal intermediate transfer hubs ranked by minimum distance.</p>
+                  <p>When no direct train exists, shortest-path search finds intermediate transfer stations ranked by distance.</p>
                   <div class="showcase-diagram-box">
                     <div class="diagram-leg">
                       <div>
@@ -181,8 +181,8 @@
               <div class="showcase-slide showcase-slide-together">
                 <div class="showcase-feature-content">
                   <span class="showcase-pill pill-violet">TRAVEL TOGETHER</span>
-                  <h3>Coordinate Multi-Origin Group Trips</h3>
-                  <p>Friends starting from different cities find shared trains via set intersection and unite at the optimal joining station.</p>
+                  <h3>Travel Together from Different Stations</h3>
+                  <p>Friends starting from different cities find common trains and meet at a shared station along the route.</p>
                   <div class="showcase-diagram-box">
                     <div class="together-preview-origins">
                       <div class="origin-chip">
@@ -238,10 +238,10 @@
           </div>
           <div>
             <h3>Travel Together with Friends</h3>
-            <p>Board from different origin stations on a common train and join together at the optimal meeting station.</p>
+            <p>Board from different origin stations on a common train and join together at a shared meeting station.</p>
           </div>
         </div>
-        <button type="button" class="ghost-btn-sm" onclick="toggleTogetherDrawer(false)">Close ×</button>
+        <button type="button" class="ghost-btn-sm" onclick="toggleTogetherDrawer(false)">Close &times;</button>
       </div>
       <div class="together-merge-body">
         <div class="together-inputs-grid">
@@ -453,7 +453,7 @@
   </main>
   <footer class="app-footer">
     <div class="footer-container">
-      <div>RailSearch Express — Multi-Process Persistent Search Engine · Team 10</div>
+      <div>RailSearch Express &middot; Team 10</div>
       <div class="footer-right">
         <span>Transfer Buffer: Strict &ge; 30m</span>
         <span>&bull;</span>
@@ -516,8 +516,8 @@
             <div class="otp-mail-icon">
               <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1e3a8a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
             </div>
-            <p>We've sent a 6-digit verification code to <strong id="otp-display-email">your email</strong>.</p>
-            <span class="otp-hint-badge" id="otp-simulation-hint" style="display: none;">Simulated Code</span>
+            <p>We've sent a 6-digit verification code to <strong id="otp-display-email">the entered email</strong>.</p>
+            <span class="otp-hint-badge" id="otp-simulation-hint" style="display: none;">Local Code</span>
           </div>
           <div class="form-group" style="text-align: center;">
             <label for="reg-otp">Enter 6-Digit Code</label>
