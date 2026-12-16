@@ -77,6 +77,12 @@ async function postAuthJson(path, payload) {
   return { ok: res.ok, data };
 }
 
+function saveAuthSession(data) {
+  currentUser = data.user;
+  localStorage.setItem('railsearch_user', JSON.stringify(data.user));
+  if (data.token) localStorage.setItem('railsearch_token', data.token);
+}
+
 async function handleInlineLogin(e) {
   e.preventDefault();
   const idEl = document.getElementById('inline-login-id');
@@ -100,9 +106,7 @@ async function handleInlineLogin(e) {
       return;
     }
 
-    currentUser = data.user;
-    localStorage.setItem('railsearch_user', JSON.stringify(data.user));
-    if (data.token) localStorage.setItem('railsearch_token', data.token);
+    saveAuthSession(data);
 
     updateNavAuthUI();
     if (currentUser.role === 'ADMIN') {
@@ -205,16 +209,11 @@ async function handleRegisterStep2(e) {
   btn.innerHTML = 'Verifying...';
 
   try {
-    const res = await fetch(`${API_BASE}/api/v1/auth/verify-otp`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: pendingRegEmail, otp })
-    });
-    const data = await res.json();
+    const { ok, data } = await postAuthJson('/api/v1/auth/verify-otp', { email: pendingRegEmail, otp });
     btn.disabled = false;
     btn.innerHTML = '<span>Verify OTP</span>';
 
-    if (!res.ok) {
+    if (!ok) {
       showToast(data.message || 'OTP verification failed', 'error');
       return;
     }
@@ -260,16 +259,15 @@ async function handleRegisterStep3(e) {
   btn.innerHTML = 'Creating Account...';
 
   try {
-    const res = await fetch(`${API_BASE}/api/v1/auth/complete-registration`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: pendingRegEmail, password, confirm_password: confirmPassword })
+    const { ok, data } = await postAuthJson('/api/v1/auth/complete-registration', {
+      email: pendingRegEmail,
+      password,
+      confirm_password: confirmPassword
     });
-    const data = await res.json();
     btn.disabled = false;
     btn.innerHTML = '<span>Complete Registration & Sign In</span>';
 
-    if (!res.ok) {
+    if (!ok) {
       showToast(data.message || 'Failed to complete registration', 'error');
       return;
     }
@@ -313,23 +311,16 @@ async function handleLogin(e) {
   btn.innerHTML = 'Signing In...';
 
   try {
-    const res = await fetch(`${API_BASE}/api/v1/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ identifier, password })
-    });
-    const data = await res.json();
+    const { ok, data } = await postAuthJson('/api/v1/auth/login', { identifier, password });
     btn.disabled = false;
     btn.innerHTML = '<span>Sign In</span>';
 
-    if (!res.ok) {
+    if (!ok) {
       showToast(data.message || 'Invalid credentials', 'error');
       return;
     }
 
-    currentUser = data.user;
-    localStorage.setItem('railsearch_user', JSON.stringify(data.user));
-    if (data.token) localStorage.setItem('railsearch_token', data.token);
+    saveAuthSession(data);
 
     closeLoginModal();
     updateNavAuthUI();
