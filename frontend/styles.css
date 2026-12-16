@@ -373,36 +373,313 @@ body {
   transform: scale(0.99);
 }
 
-/* Right Train Hero Visual */
+/* Right Interactive Feature Showcase Carousel */
 .irctc-train-display {
   display: flex;
   justify-content: center;
-  align-items: center;
+  align-items: stretch;
   position: relative;
-  height: 100%;
+  width: 100%;
+  min-width: 0;
 }
 
-.irctc-train-photo {
+.hero-showcase {
+  position: relative;
   width: 100%;
-  max-height: 380px;
+  height: 365px;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+  background: #0f172a;
+}
+
+.showcase-track {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.showcase-slide {
+  flex: 0 0 100%;
+  width: 100%;
+  height: 100%;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+}
+
+.showcase-bg-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
+}
+
+.showcase-photo-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.12) 0%, rgba(15, 23, 42, 0.55) 48%, rgba(15, 23, 42, 0.92) 100%);
+}
+
+.showcase-overlay-content,
+.showcase-feature-content {
+  position: relative;
+  z-index: 2;
+  padding: 1.5rem 2.75rem 2.5rem;
+  color: #ffffff;
+}
+
+.showcase-slide-connecting {
+  background: linear-gradient(135deg, #172554 0%, #1e3a8a 55%, #1d4ed8 100%);
+  justify-content: center;
+}
+
+.showcase-slide-together {
+  background: linear-gradient(135deg, #0f172a 0%, #312e81 55%, #4338ca 100%);
+  justify-content: center;
+}
+
+.showcase-pill {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.75px;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  margin-bottom: 0.55rem;
+  text-transform: uppercase;
+}
+
+.pill-orange {
+  background: #fb792b;
+  color: #ffffff;
+}
+
+.pill-sky {
+  background: rgba(56, 189, 248, 0.22);
+  border: 1px solid rgba(125, 211, 252, 0.45);
+  color: #bae6fd;
+}
+
+.pill-violet {
+  background: rgba(167, 139, 250, 0.22);
+  border: 1px solid rgba(196, 181, 253, 0.45);
+  color: #ddd6fe;
+}
+
+.showcase-overlay-content h3,
+.showcase-feature-content h3 {
+  font-size: 1.25rem;
+  font-weight: 800;
+  margin-bottom: 0.35rem;
+  letter-spacing: -0.2px;
+}
+
+.showcase-overlay-content p,
+.showcase-feature-content p {
+  font-size: 0.82rem;
+  color: #e2e8f0;
+  line-height: 1.45;
+  margin-bottom: 0.9rem;
+}
+
+.showcase-mini-card,
+.showcase-diagram-box {
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 8px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  padding: 0.75rem 1rem;
+}
+
+.mini-route-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.mini-code {
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.mini-line {
+  flex: 1;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.35);
+}
+
+.mini-train-tag {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #fed7aa;
+  white-space: nowrap;
+}
+
+.showcase-diagram-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.diagram-leg {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.diagram-stn {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.diagram-lbl {
+  display: block;
+  font-size: 0.7rem;
+  color: #cbd5e1;
+}
+
+.diagram-arrow {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.diagram-train {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #93c5fd;
+}
+
+.diagram-track {
+  width: 100%;
+  height: 2px;
+  background: linear-gradient(90deg, rgba(147, 197, 253, 0.3), rgba(255, 255, 255, 0.8), rgba(147, 197, 253, 0.3));
+}
+
+.diagram-buffer-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  background: rgba(16, 185, 129, 0.18);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  color: #a7f3d0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.3rem 0.65rem;
+  border-radius: 6px;
+}
+
+.diagram-buffer-pill.pill-join {
+  background: rgba(244, 114, 182, 0.18);
+  border-color: rgba(249, 168, 212, 0.45);
+  color: #fbcfe8;
+}
+
+.together-preview-origins {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.65rem;
+}
+
+.origin-chip {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  padding: 0.4rem 0.65rem;
+  text-align: center;
+}
+
+.diagram-leg.single-dest {
+  justify-content: space-between;
+  padding-top: 0.2rem;
+  border-top: 1px dashed rgba(255, 255, 255, 0.2);
+}
+
+.showcase-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 4;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(15, 23, 42, 0.55);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.showcase-arrow:hover {
+  background: rgba(15, 23, 42, 0.85);
+}
+
+.showcase-arrow.prev {
+  left: 0.65rem;
+}
+
+.showcase-arrow.next {
+  right: 0.65rem;
+}
+
+.showcase-dots {
+  position: absolute;
+  bottom: 0.85rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex;
+  gap: 0.45rem;
+}
+
+.showcase-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  border: none;
+  background: rgba(255, 255, 255, 0.4);
+  cursor: pointer;
+  padding: 0;
+  transition: all 0.25s ease;
+}
+
+.showcase-dot.active {
+  width: 22px;
+  background: #fb792b;
 }
 
 /* Inline Sign In Card */
-.irctc-gate-notice {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
-  color: #1e40af;
-  font-size: 0.75rem;
-  font-weight: 600;
-  padding: 0.4rem 0.6rem;
-  border-radius: 4px;
-  margin-bottom: 0.85rem;
+.guest-login-header {
+  margin-bottom: 1rem;
+}
+
+.guest-login-title {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #0f172a;
+  margin-bottom: 0.2rem;
+}
+
+.guest-login-sub {
+  font-size: 0.8rem;
+  color: #64748b;
 }
 
 .irctc-inline-login-form {

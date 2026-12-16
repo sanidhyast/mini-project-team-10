@@ -106,9 +106,9 @@
 
             <!-- When Logged Out: Clean Inline Sign In -->
             <div id="irctc-guest-login">
-              <div class="irctc-gate-notice">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                <span>Please sign in to search and book train tickets</span>
+              <div class="guest-login-header">
+                <h2 class="guest-login-title">Sign In</h2>
+                <p class="guest-login-sub">Access route search, connecting hubs, and group travel</p>
               </div>
 
               <form onsubmit="handleInlineLogin(event)" class="irctc-inline-login-form">
@@ -129,12 +129,12 @@
                 </div>
 
                 <button type="submit" class="irctc-orange-cta" id="inline-login-btn">
-                  Sign In to Search Trains
+                  Sign In
                 </button>
 
                 <div class="irctc-guest-extras">
                   <a href="javascript:void(0)" class="irctc-reg-link" onclick="openRegisterModal()">
-                    Don't have an account? <strong>Register with OTP</strong>
+                    Don't have an account? <strong>Register</strong>
                   </a>
                 </div>
               </form>
@@ -142,9 +142,117 @@
           </div>
         </div>
 
-        <!-- Right Train Hero Visual -->
+        <!-- Right Interactive Feature Showcase Carousel -->
         <div class="irctc-train-display">
-          <img src="/static/rail_train_hero.jpg" alt="Indian Railways Express Train" class="irctc-train-photo">
+          <div class="hero-showcase" id="hero-showcase" onmouseenter="pauseShowcase()" onmouseleave="resumeShowcase()">
+            <div class="showcase-track" id="showcase-track">
+              <!-- Slide 1: Direct Express Search with Hero Locomotive -->
+              <div class="showcase-slide showcase-slide-photo">
+                <img src="/static/rail_train_hero.jpg" alt="Indian Railways Express Train" class="showcase-bg-img">
+                <div class="showcase-photo-scrim"></div>
+                <div class="showcase-overlay-content">
+                  <span class="showcase-pill pill-orange">DIRECT EXPRESS SEARCH</span>
+                  <h3>Fast Deterministic Railway Search</h3>
+                  <p>Lookup direct trains across 8,539 stations and 1,656 schedules in milliseconds using an in-memory inverted index.</p>
+                  <div class="showcase-mini-card">
+                    <div class="mini-route-row">
+                      <span class="mini-code">SBC</span>
+                      <span class="mini-line"></span>
+                      <span class="mini-train-tag">11302 Udyan Express</span>
+                      <span class="mini-line"></span>
+                      <span class="mini-code">CSMT</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Slide 2: Connecting Journey (Dijkstra & BFS) -->
+              <div class="showcase-slide showcase-slide-connecting">
+                <div class="showcase-feature-content">
+                  <span class="showcase-pill pill-sky">CONNECTING JOURNEY</span>
+                  <h3>Smart Two-Leg Transfers</h3>
+                  <p>When no direct train exists, Dijkstra and BFS discover optimal intermediate transfer hubs ranked by minimum distance.</p>
+                  <div class="showcase-diagram-box">
+                    <div class="diagram-leg">
+                      <div>
+                        <span class="diagram-stn">UBL</span>
+                        <span class="diagram-lbl">Hubballi</span>
+                      </div>
+                      <div class="diagram-arrow">
+                        <span class="diagram-train">Train 12079</span>
+                        <span class="diagram-track"></span>
+                      </div>
+                      <div>
+                        <span class="diagram-stn">RRB</span>
+                        <span class="diagram-lbl">Birur Hub</span>
+                      </div>
+                    </div>
+                    <div class="diagram-buffer-pill">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                      <span>50 min Transfer Buffer (Min 30m Enforced)</span>
+                    </div>
+                    <div class="diagram-leg">
+                      <div>
+                        <span class="diagram-stn">RRB</span>
+                        <span class="diagram-lbl">Birur Hub</span>
+                      </div>
+                      <div class="diagram-arrow">
+                        <span class="diagram-train">Train 56240</span>
+                        <span class="diagram-track"></span>
+                      </div>
+                      <div>
+                        <span class="diagram-stn">SMET</span>
+                        <span class="diagram-lbl">Shivamogga</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Slide 3: Travel Together (Set Intersection) -->
+              <div class="showcase-slide showcase-slide-together">
+                <div class="showcase-feature-content">
+                  <span class="showcase-pill pill-violet">TRAVEL TOGETHER</span>
+                  <h3>Coordinate Multi-Origin Group Trips</h3>
+                  <p>Friends starting from different cities find shared trains via set intersection and unite at the optimal joining station.</p>
+                  <div class="showcase-diagram-box">
+                    <div class="together-preview-origins">
+                      <div class="origin-chip">
+                        <span class="diagram-stn">SBC</span>
+                        <span class="diagram-lbl">Friend 1 Boards</span>
+                      </div>
+                      <div class="origin-chip">
+                        <span class="diagram-stn">UBL</span>
+                        <span class="diagram-lbl">Friend 2 Joins</span>
+                      </div>
+                    </div>
+                    <div class="diagram-buffer-pill pill-join">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                      <span>Meet on 11302 Udyan Exp at UBL (04:25)</span>
+                    </div>
+                    <div class="diagram-leg single-dest">
+                      <span class="diagram-lbl">Continue Together to Destination</span>
+                      <span class="diagram-stn">CSMT</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Carousel Controls -->
+            <button type="button" class="showcase-arrow prev" aria-label="Previous slide" onclick="moveShowcase(-1)">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <button type="button" class="showcase-arrow next" aria-label="Next slide" onclick="moveShowcase(1)">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+
+            <div class="showcase-dots" id="showcase-dots">
+              <button type="button" class="showcase-dot active" aria-label="Slide 1" onclick="goToShowcase(0)"></button>
+              <button type="button" class="showcase-dot" aria-label="Slide 2" onclick="goToShowcase(1)"></button>
+              <button type="button" class="showcase-dot" aria-label="Slide 3" onclick="goToShowcase(2)"></button>
+            </div>
+          </div>
         </div>
       </div>
     </div>

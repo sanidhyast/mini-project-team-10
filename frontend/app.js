@@ -8,6 +8,8 @@ let currentSearch = { source: '', destination: '', date: '' };
 let adminTrainsCache = [];
 let debounceTimer = null;
 let adminSearchTimer = null;
+let showcaseIndex = 0;
+let showcaseTimer = null;
 
 // ================= Initialization =================
 
@@ -26,7 +28,46 @@ document.addEventListener('DOMContentLoaded', () => {
   // Setup Autocomplete
   setupAutocomplete('src-input', 'src-suggestions');
   setupAutocomplete('dst-input', 'dst-suggestions');
+
+  // Start Hero Showcase Carousel
+  startShowcaseAuto();
 });
+
+// ================= Hero Showcase Carousel =================
+
+function goToShowcase(index) {
+  const track = document.getElementById('showcase-track');
+  const dots = document.querySelectorAll('.showcase-dot');
+  if (!track || dots.length === 0) return;
+
+  const total = dots.length;
+  showcaseIndex = ((index % total) + total) % total;
+  track.style.transform = `translateX(-${showcaseIndex * 100}%)`;
+
+  dots.forEach((dot, i) => {
+    dot.classList.toggle('active', i === showcaseIndex);
+  });
+}
+
+function moveShowcase(delta) {
+  goToShowcase(showcaseIndex + delta);
+  startShowcaseAuto();
+}
+
+function startShowcaseAuto() {
+  clearInterval(showcaseTimer);
+  showcaseTimer = setInterval(() => {
+    goToShowcase(showcaseIndex + 1);
+  }, 4500);
+}
+
+function pauseShowcase() {
+  clearInterval(showcaseTimer);
+}
+
+function resumeShowcase() {
+  startShowcaseAuto();
+}
 
 // ================= Authentication & Session =================
 
@@ -114,7 +155,7 @@ async function handleInlineLogin(e) {
     });
     const data = await res.json();
     btn.disabled = false;
-    btn.textContent = 'Sign In to Search Trains';
+    btn.textContent = 'Sign In';
 
     if (!res.ok) {
       showToast(data.message || 'Invalid credentials', 'error');
@@ -133,7 +174,7 @@ async function handleInlineLogin(e) {
     }
   } catch (err) {
     btn.disabled = false;
-    btn.textContent = 'Sign In to Search Trains';
+    btn.textContent = 'Sign In';
     showToast(`Error: ${err.message}`, 'error');
   }
 }
