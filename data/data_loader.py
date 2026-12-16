@@ -134,7 +134,7 @@ def build_datasets():
         except Exception as e:
             logging.warning(f"Error reading raw dataset: {e}")
     else:
-        logging.warning("Raw dataset file not found, seeding purely deterministic dataset.")
+        logging.warning("Raw dataset file not found, falling back to built-in routes.")
 
     logging.info("Adding core corridor routes...")
 

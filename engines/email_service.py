@@ -55,12 +55,12 @@ def send_otp_email(recipient_email: str, otp: str, full_name: str) -> Dict[str, 
     logging.info(f"Initiating OTP verification for {recipient_email} (OTP: {otp})")
 
     if not smtp_user or not smtp_pass:
-        logging.warning("SMTP credentials not configured. Running in local simulation mode.")
+        logging.warning("SMTP credentials not configured. Returning local verification code.")
         return {
             "success": True,
             "simulated": True,
             "otp": otp,
-            "message": f"SMTP credentials not set. Simulated OTP: {otp}"
+            "message": f"SMTP credentials not set. Verification code: {otp}"
         }
 
     try:
