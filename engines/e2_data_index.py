@@ -741,92 +741,136 @@ class DataIndexService:
     # ================= Admin Timetable Management =================
 
     def admin_list_trains(self, search: str = "", day: str = "", page: int = 1, limit: int = 25) -> Dict[str, Any]:
-        """Returns paginated trains with stop counts, distance, and source/dest info, supporting day filter."""
+        """Returns paginated trains directly from SQLite with full stop counts, routes, and distances."""
         q = search.strip().upper()
         day_filter = day.strip().upper()
-        all_train_items = []
+        conn = self.get_connection()
+        try:
+            cur = conn.cursor()
 
-        for t_no, t_data in self.trains.items():
-            t_name = t_data.get("train_name", "")
-            stops = self.train_stops.get(t_no, [])
-            running = sorted(list(self.running_days.get(t_no, set())))
-
-            if day_filter and day_filter != "ALL" and day_filter not in running:
-                continue
-
-            src = stops[0]["station_code"] if stops else "—"
-            dst = stops[-1]["station_code"] if stops else "—"
+            where_clauses = []
+            params: List[Any] = []
 
             if q:
-                matches_train = (q in t_no.upper() or q in t_name.upper())
-                matches_station = any(q == s.get("station_code", "").upper() for s in stops)
-                if not (matches_train or matches_station):
-                    continue
+                like_q = f"%{q}%"
+                where_clauses.append(
+                    "(UPPER(t.train_no) LIKE ? OR UPPER(t.train_name) LIKE ? OR EXISTS ("
+                    "SELECT 1 FROM TRAIN_STOP ts_f WHERE ts_f.train_no = t.train_no AND UPPER(ts_f.station_code) = ?"
+                    "))"
+                )
+                params.extend([like_q, like_q, q])
 
-            total_dist = 0.0
-            if stops:
-                total_dist = round(float(stops[-1].get("distance_km") or 0.0) - float(stops[0].get("distance_km") or 0.0), 1)
+            if day_filter and day_filter != "ALL":
+                where_clauses.append(
+                    "EXISTS (SELECT 1 FROM RUNNING_DAY rd_f WHERE rd_f.train_no = t.train_no AND rd_f.day_of_week = ?)"
+                )
+                params.append(day_filter)
 
-            all_train_items.append({
-                "train_no": t_no,
-                "train_name": t_name,
-                "stops_count": len(stops),
-                "source": src,
-                "source_name": self.stations.get(src, {}).get("station_name", src),
-                "destination": dst,
-                "destination_name": self.stations.get(dst, {}).get("station_name", dst),
-                "distance_km": max(0.0, total_dist),
-                "running_days": running
-            })
+            where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
 
-        all_train_items.sort(key=lambda t: t["train_no"])
-        total = len(all_train_items)
-        start_idx = max(0, (page - 1) * limit)
-        end_idx = start_idx + limit
-        paginated = all_train_items[start_idx:end_idx]
+            cur.execute(f"SELECT COUNT(*) FROM TRAIN t {where_sql}", params)
+            total = int(cur.fetchone()[0])
 
-        return {
-            "total": total,
-            "page": page,
-            "limit": limit,
-            "total_pages": max(1, (total + limit - 1) // limit),
-            "trains": paginated
-        }
+            offset = max(0, (page - 1) * limit)
+            cur.execute(
+                f"""
+                SELECT
+                    t.train_no,
+                    t.train_name,
+                    (SELECT COUNT(*) FROM TRAIN_STOP ts WHERE ts.train_no = t.train_no) AS stops_count,
+                    (SELECT ts1.station_code FROM TRAIN_STOP ts1 WHERE ts1.train_no = t.train_no ORDER BY ts1.stop_seq ASC LIMIT 1) AS source,
+                    (SELECT ts2.station_code FROM TRAIN_STOP ts2 WHERE ts2.train_no = t.train_no ORDER BY ts2.stop_seq DESC LIMIT 1) AS destination,
+                    COALESCE(
+                        (SELECT MAX(ts3.distance_km) - MIN(ts3.distance_km) FROM TRAIN_STOP ts3 WHERE ts3.train_no = t.train_no),
+                        0.0
+                    ) AS distance_km,
+                    (SELECT GROUP_CONCAT(rd.day_of_week, ',') FROM RUNNING_DAY rd WHERE rd.train_no = t.train_no) AS days_csv
+                FROM TRAIN t
+                {where_sql}
+                ORDER BY t.train_no ASC
+                LIMIT ? OFFSET ?
+                """,
+                params + [limit, offset]
+            )
+            rows = cur.fetchall()
+
+            day_order = {"MON": 1, "TUE": 2, "WED": 3, "THU": 4, "FRI": 5, "SAT": 6, "SUN": 7}
+            trains = []
+            for r in rows:
+                src = r["source"] or "—"
+                dst = r["destination"] or "—"
+                raw_days = [d.strip() for d in (r["days_csv"] or "").split(",") if d.strip()]
+                raw_days.sort(key=lambda d: day_order.get(d, 99))
+                trains.append({
+                    "train_no": r["train_no"],
+                    "train_name": r["train_name"],
+                    "stops_count": int(r["stops_count"] or 0),
+                    "source": src,
+                    "source_name": self.stations.get(src, {}).get("station_name", src),
+                    "destination": dst,
+                    "destination_name": self.stations.get(dst, {}).get("station_name", dst),
+                    "distance_km": round(max(0.0, float(r["distance_km"] or 0.0)), 1),
+                    "running_days": raw_days
+                })
+
+            return {
+                "total": total,
+                "page": page,
+                "limit": limit,
+                "total_pages": max(1, (total + limit - 1) // limit),
+                "trains": trains
+            }
+        finally:
+            conn.close()
 
     def admin_get_train(self, train_no: str) -> Optional[Dict[str, Any]]:
-        """Returns full train schedule including all stops."""
+        """Returns full train schedule including all stops directly from SQLite."""
         t_no = train_no.strip()
-        if t_no not in self.trains:
-            return None
+        conn = self.get_connection()
+        try:
+            cur = conn.cursor()
+            cur.execute("SELECT train_no, train_name FROM TRAIN WHERE train_no = ?", (t_no,))
+            t_row = cur.fetchone()
+            if not t_row:
+                return None
 
-        t_data = self.trains[t_no]
-        stops = self.train_stops.get(t_no, [])
-        running = sorted(list(self.running_days.get(t_no, set())))
+            cur.execute("SELECT day_of_week FROM RUNNING_DAY WHERE train_no = ?", (t_no,))
+            day_order = {"MON": 1, "TUE": 2, "WED": 3, "THU": 4, "FRI": 5, "SAT": 6, "SUN": 7}
+            running = sorted([r["day_of_week"] for r in cur.fetchall()], key=lambda d: day_order.get(d, 99))
 
-        # Enrich stops with station names
-        enriched_stops = []
-        for s in stops:
-            code = s["station_code"]
-            st_name = self.stations.get(code, {}).get("station_name", code)
-            enriched_stops.append({
-                "station_code": code,
-                "station_name": st_name,
-                "stop_seq": s["stop_seq"],
-                "arrival_time": s["arrival_time"],
-                "departure_time": s["departure_time"],
-                "day_no": s["day_no"],
-                "distance_km": s.get("distance_km", 0.0)
-            })
+            cur.execute(
+                """SELECT ts.station_code, st.station_name, ts.stop_seq, ts.arrival_time,
+                          ts.departure_time, ts.day_no, ts.distance_km
+                   FROM TRAIN_STOP ts
+                   LEFT JOIN STATION st ON ts.station_code = st.station_code
+                   WHERE ts.train_no = ?
+                   ORDER BY ts.stop_seq ASC""",
+                (t_no,)
+            )
+            enriched_stops = [
+                {
+                    "station_code": r["station_code"],
+                    "station_name": r["station_name"] or r["station_code"],
+                    "stop_seq": r["stop_seq"],
+                    "arrival_time": r["arrival_time"],
+                    "departure_time": r["departure_time"],
+                    "day_no": r["day_no"],
+                    "distance_km": r["distance_km"] or 0.0
+                }
+                for r in cur.fetchall()
+            ]
 
-        return {
-            "train_no": t_no,
-            "train_name": t_data.get("train_name", ""),
-            "running_days": running,
-            "stops": enriched_stops
-        }
+            return {
+                "train_no": t_row["train_no"],
+                "train_name": t_row["train_name"],
+                "running_days": running,
+                "stops": enriched_stops
+            }
+        finally:
+            conn.close()
 
     def admin_save_train(self, train_no: str, train_name: str, running_days: List[str], stops: List[Dict[str, Any]]) -> Dict[str, Any]:
-        """Inserts or updates a train, its operating days, and its stop sequence in SQLite and active index."""
+        """Inserts or updates a train, validates stations & sequences, and persists to SQLite + snapshot."""
         t_no = str(train_no).strip()
         t_name = str(train_name).strip()
 
@@ -835,16 +879,39 @@ class DataIndexService:
         if not stops or len(stops) < 2:
             raise ValueError("A train must have at least 2 stops (source and destination).")
 
+        def _norm_time(val: str) -> str:
+            t = (val or "00:00:00").strip()
+            if len(t) == 5 and ":" in t:
+                t += ":00"
+            return t
+
+        seen_stations = set()
+        clean_stops = []
+        for idx, s in enumerate(stops):
+            st_code = str(s.get("station_code", "")).strip().upper()
+            if not st_code:
+                raise ValueError(f"Stop #{idx + 1} is missing a station code.")
+            if not self.stationExists(st_code):
+                raise ValueError(f"Unknown station code '{st_code}' at stop #{idx + 1}.")
+            if st_code in seen_stations:
+                raise ValueError(f"Duplicate station code '{st_code}' in stop sequence.")
+            seen_stations.add(st_code)
+
+            seq = int(s.get("stop_seq", idx + 1))
+            arr = _norm_time(s.get("arrival_time", "00:00:00"))
+            dep = _norm_time(s.get("departure_time", "00:00:00"))
+            day_no = max(1, int(s.get("day_no", 1)))
+            dist = max(0.0, float(s.get("distance_km", 0.0)))
+            clean_stops.append((t_no, st_code, seq, arr, dep, day_no, dist))
+
         conn = self.get_connection()
         try:
             with conn:
-                # 1. Update TRAIN
                 conn.execute(
                     "INSERT OR REPLACE INTO TRAIN (train_no, train_name) VALUES (?, ?)",
                     (t_no, t_name)
                 )
 
-                # 2. Update RUNNING_DAY
                 conn.execute("DELETE FROM RUNNING_DAY WHERE train_no = ?", (t_no,))
                 valid_days = [d.strip().upper() for d in running_days if d.strip().upper() in ["MON","TUE","WED","THU","FRI","SAT","SUN"]]
                 if not valid_days:
@@ -854,19 +921,7 @@ class DataIndexService:
                     [(t_no, d) for d in valid_days]
                 )
 
-                # 3. Update TRAIN_STOP
                 conn.execute("DELETE FROM TRAIN_STOP WHERE train_no = ?", (t_no,))
-                clean_stops = []
-                for idx, s in enumerate(stops):
-                    st_code = s.get("station_code", "").strip().upper()
-                    seq = int(s.get("stop_seq", idx + 1))
-                    arr = s.get("arrival_time", "00:00:00").strip()
-                    dep = s.get("departure_time", "00:00:00").strip()
-                    day_no = int(s.get("day_no", 1))
-                    dist = float(s.get("distance_km", 0.0))
-
-                    clean_stops.append((t_no, st_code, seq, arr, dep, day_no, dist))
-
                 conn.executemany(
                     """INSERT INTO TRAIN_STOP 
                        (train_no, station_code, stop_seq, arrival_time, departure_time, day_no, distance_km)
@@ -877,7 +932,7 @@ class DataIndexService:
             # Update In-Memory Structures
             self.trains[t_no] = {"train_no": t_no, "train_name": t_name}
             self.running_days[t_no] = set(valid_days)
-            
+
             stop_dicts = []
             self.train_stop_map[t_no] = {}
             for item in clean_stops:
@@ -895,14 +950,12 @@ class DataIndexService:
 
                 if st_code not in self.station_trains:
                     self.station_trains[st_code] = []
-                # Remove existing stop if present
                 self.station_trains[st_code] = [st for st in self.station_trains[st_code] if st[0] != t_no]
                 self.station_trains[st_code].append((t_no, seq, arr, dep, day_no, dist))
 
             stop_dicts.sort(key=lambda s: s["stop_seq"])
             self.train_stops[t_no] = stop_dicts
 
-            # Update snapshot
             self.save_snapshot()
             logging.info(f"Admin saved train {t_no} ({t_name}) with {len(clean_stops)} stops.")
             return {"status": "SUCCESS", "message": f"Train {t_no} saved successfully.", "train_no": t_no}
@@ -944,11 +997,18 @@ class DataIndexService:
     def rebuild_index_hot(self) -> float:
         """Re-imports and hot-reloads persistent index snapshot."""
         self.import_and_build_index(force_rebuild=True)
+        # Release prior object references into Python's free-list before measuring reload
+        self.stations = {}
+        self.trains = {}
+        self.station_trains = {}
+        self.train_stops = {}
+        self.train_stop_map = {}
+        self.running_days = {}
         import gc
         gc.collect()
         return self.load_snapshot()
 
-    # ================= Extended Admin Access (Users, Logs, Audit) =================
+    # ================= Extended Admin Access (Users & Summary) =================
 
     def admin_get_dashboard_summary(self) -> Dict[str, Any]:
         """Returns overall KPI counts across DB tables and in-memory index."""
@@ -957,19 +1017,10 @@ class DataIndexService:
             cur = conn.cursor()
             cur.execute("SELECT COUNT(*) FROM USER")
             user_count = cur.fetchone()[0]
-            cur.execute("SELECT COUNT(*), COALESCE(AVG(response_ms), 0.0) FROM SEARCH_LOG")
-            log_row = cur.fetchone()
-            log_count = log_row[0]
-            avg_ms = round(float(log_row[1] or 0.0), 2)
-            cur.execute("SELECT COUNT(*) FROM DATA_ISSUE")
-            issue_count = cur.fetchone()[0]
             stats = self.getStats()
             return {
                 **stats,
-                "user_count": user_count,
-                "search_log_count": log_count,
-                "avg_response_ms": avg_ms,
-                "data_issue_count": issue_count
+                "user_count": user_count
             }
         finally:
             conn.close()
@@ -1032,52 +1083,6 @@ class DataIndexService:
             with conn:
                 conn.execute("DELETE FROM USER WHERE user_id = ?", (user_id,))
             return True, "User account removed."
-        finally:
-            conn.close()
-
-    def admin_get_search_logs(self, limit: int = 50) -> Dict[str, Any]:
-        """Returns recent telemetry records from SEARCH_LOG and summary metrics."""
-        conn = self.get_connection()
-        try:
-            cur = conn.cursor()
-            cur.execute(
-                """SELECT log_id, request_type, params, status_code, response_ms, created_at
-                   FROM SEARCH_LOG ORDER BY log_id DESC LIMIT ?""",
-                (limit,)
-            )
-            logs = [dict(r) for r in cur.fetchall()]
-            cur.execute("SELECT COUNT(*), COALESCE(AVG(response_ms), 0.0), SUM(CASE WHEN status_code >= 400 THEN 1 ELSE 0 END) FROM SEARCH_LOG")
-            row = cur.fetchone()
-            return {
-                "total": row[0],
-                "avg_ms": round(float(row[1] or 0.0), 2),
-                "error_count": int(row[2] or 0),
-                "logs": logs
-            }
-        finally:
-            conn.close()
-
-    def admin_clear_search_logs(self) -> int:
-        """Clears SEARCH_LOG audit table."""
-        conn = self.get_connection()
-        try:
-            with conn:
-                cur = conn.execute("DELETE FROM SEARCH_LOG")
-                return cur.rowcount
-        finally:
-            conn.close()
-
-    def admin_get_data_issues(self, limit: int = 50) -> List[Dict[str, Any]]:
-        """Returns validation anomalies captured during dataset ingestion."""
-        conn = self.get_connection()
-        try:
-            cur = conn.cursor()
-            cur.execute(
-                """SELECT issue_id, entity_type, entity_ref, issue_type, detected_at
-                   FROM DATA_ISSUE ORDER BY issue_id DESC LIMIT ?""",
-                (limit,)
-            )
-            return [dict(r) for r in cur.fetchall()]
         finally:
             conn.close()
 

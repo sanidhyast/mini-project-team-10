@@ -436,22 +436,6 @@ async def admin_delete_user_api(user_id: int):
         return JSONResponse(status_code=400, content={"status": "ERROR", "message": msg})
     return {"status": "SUCCESS", "message": msg}
 
-@app.get("/api/v1/admin/logs")
-async def admin_get_logs_api(limit: int = Query(50, ge=1, le=200)):
-    svc = get_gateway_index_service()
-    return svc.admin_get_search_logs(limit=limit)
-
-@app.delete("/api/v1/admin/logs")
-async def admin_clear_logs_api():
-    svc = get_gateway_index_service()
-    deleted = svc.admin_clear_search_logs()
-    return {"status": "SUCCESS", "message": f"Cleared {deleted} search telemetry record(s)."}
-
-@app.get("/api/v1/admin/data-issues")
-async def admin_get_data_issues_api(limit: int = Query(50, ge=1, le=200)):
-    svc = get_gateway_index_service()
-    return {"issues": svc.admin_get_data_issues(limit=limit)}
-
 # Mount static frontend
 if os.path.exists(FRONTEND_DIR):
     app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")

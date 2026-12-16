@@ -975,7 +975,6 @@ async function loadAdminSummary() {
     setVal('kpi-trains', Number(s.train_count || 0).toLocaleString());
     setVal('kpi-stations', Number(s.station_count || 0).toLocaleString());
     setVal('kpi-users', Number(s.user_count || 0).toLocaleString());
-    setVal('kpi-logs', Number(s.search_log_count || 0).toLocaleString());
     setVal('kpi-reload', `${s.snapshot_reload_ms ?? '—'} ms`);
   } catch (e) {
     console.error('Error loading admin summary:', e);
@@ -988,14 +987,13 @@ function switchAdminTab(tab) {
   const tabBtn = document.getElementById(`admin-tab-${tab}`);
   if (tabBtn) tabBtn.classList.add('active');
 
-  ['trains', 'users', 'logs', 'smtp', 'system'].forEach(v => {
+  ['trains', 'users', 'smtp', 'system'].forEach(v => {
     const el = document.getElementById(`admin-view-${v}`);
     if (el) el.style.display = v === tab ? 'block' : 'none';
   });
 
   if (tab === 'trains') loadAdminTrains();
   else if (tab === 'users') loadAdminUsers();
-  else if (tab === 'logs') loadAdminLogs();
   else if (tab === 'smtp') loadSmtpConfig();
   else if (tab === 'system') loadAdminSystemHealth();
 }
@@ -1189,78 +1187,6 @@ async function deleteAdminUser(userId, email) {
     loadAdminSummary();
   } catch (e) {
     showToast(`Error: ${e.message}`, 'error');
-  }
-}
-
-// ================= Admin Search Telemetry & Data Issues =================
-
-async function loadAdminLogs() {
-  const logsBody = document.getElementById('admin-logs-tbody');
-  const issuesBody = document.getElementById('admin-issues-tbody');
-  if (!logsBody) return;
-
-  try {
-    const [logsRes, issuesRes] = await Promise.all([
-      fetch(`${API_BASE}/api/v1/admin/logs?limit=50`),
-      fetch(`${API_BASE}/api/v1/admin/data-issues?limit=50`)
-    ]);
-    const logsData = await logsRes.json();
-    const issuesData = await issuesRes.json();
-
-    document.getElementById('tele-total').textContent = logsData.total || 0;
-    document.getElementById('tele-avg').textContent = `${logsData.avg_ms || 0} ms`;
-    document.getElementById('tele-errors').textContent = logsData.error_count || 0;
-
-    const logs = logsData.logs || [];
-    if (logs.length === 0) {
-      logsBody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #94a3b8; padding: 1.5rem;">No search queries recorded yet.</td></tr>';
-    } else {
-      logsBody.innerHTML = logs.map(l => {
-        const stColor = l.status_code >= 400 ? '#dc2626' : '#059669';
-        return `
-          <tr>
-            <td>#${l.log_id}</td>
-            <td><span class="badge" style="background: #f1f5f9; color: #334155;">${l.request_type}</span></td>
-            <td><code style="font-size: 0.78rem; color: #334155;">${l.params}</code></td>
-            <td><strong style="color: ${stColor};">${l.status_code}</strong></td>
-            <td style="font-family: var(--font-mono);">${Number(l.response_ms).toFixed(2)} ms</td>
-            <td><small style="color: #64748b;">${(l.created_at || '').replace('T', ' ').slice(0, 19)}</small></td>
-          </tr>
-        `;
-      }).join('');
-    }
-
-    const issues = issuesData.issues || [];
-    if (issuesBody) {
-      if (issues.length === 0) {
-        issuesBody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: #059669; padding: 1rem;">Zero data integrity issues detected in active dataset.</td></tr>';
-      } else {
-        issuesBody.innerHTML = issues.map(i => `
-          <tr>
-            <td>#${i.issue_id}</td>
-            <td>${i.entity_type}</td>
-            <td><strong>${i.entity_ref}</strong></td>
-            <td>${i.issue_type}</td>
-            <td><small style="color: #64748b;">${(i.detected_at || '').replace('T', ' ').slice(0, 19)}</small></td>
-          </tr>
-        `).join('');
-      }
-    }
-  } catch (e) {
-    logsBody.innerHTML = `<tr><td colspan="6" style="color: #dc2626; text-align: center; padding: 1rem;">Failed to load telemetry: ${e.message}</td></tr>`;
-  }
-}
-
-async function clearAdminLogs() {
-  if (!confirm('Clear all search telemetry records from SEARCH_LOG?')) return;
-  try {
-    const res = await fetch(`${API_BASE}/api/v1/admin/logs`, { method: 'DELETE' });
-    const data = await res.json();
-    showToast(data.message || 'Logs cleared.', 'info');
-    loadAdminLogs();
-    loadAdminSummary();
-  } catch (e) {
-    showToast(`Failed to clear logs: ${e.message}`, 'error');
   }
 }
 

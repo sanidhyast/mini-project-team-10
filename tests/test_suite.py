@@ -420,7 +420,7 @@ class RailSearchTestSuite(unittest.TestCase):
         self.assertGreater(data.get("dfs_corridors_count", 0), 10, "DFS should discover alternative corridor paths")
 
     def test_25_extended_admin_endpoints(self):
-        """Query 25: Extended Admin Workspace APIs (summary KPIs, users list, logs, data issues, day filter)."""
+        """Query 25: Extended Admin Workspace APIs, complete timetable stops (0 empty trains), and validation."""
         res_sum = self.client.get("/api/v1/admin/summary")
         self.assertEqual(res_sum.status_code, 200)
         self.assertIn("user_count", res_sum.json())
@@ -429,18 +429,33 @@ class RailSearchTestSuite(unittest.TestCase):
         self.assertEqual(res_users.status_code, 200)
         self.assertGreaterEqual(res_users.json().get("total", 0), 1)
 
-        res_logs = self.client.get("/api/v1/admin/logs?limit=10")
-        self.assertEqual(res_logs.status_code, 200)
-        self.assertIn("logs", res_logs.json())
-
-        res_issues = self.client.get("/api/v1/admin/data-issues?limit=10")
-        self.assertEqual(res_issues.status_code, 200)
-        self.assertIn("issues", res_issues.json())
-
         res_day = self.client.get("/api/v1/admin/trains?day=SUN&limit=5")
         self.assertEqual(res_day.status_code, 200)
         for t in res_day.json().get("trains", []):
             self.assertIn("SUN", t.get("running_days", []))
+
+        # Verify previously empty trains now show full schedules from SQLite
+        res_list = self.client.get("/api/v1/admin/trains?limit=50")
+        self.assertEqual(res_list.status_code, 200)
+        for t in res_list.json().get("trains", []):
+            self.assertGreaterEqual(t.get("stops_count", 0), 2, f"Train {t['train_no']} has < 2 stops")
+
+        for enriched_tno in ("12373", "12411", "12583", "12945", "13257", "57325"):
+            res_t = self.client.get(f"/api/v1/admin/trains/{enriched_tno}")
+            self.assertEqual(res_t.status_code, 200)
+            self.assertGreaterEqual(len(res_t.json().get("stops", [])), 4)
+
+        # Verify invalid station code is gracefully rejected with HTTP 400
+        res_bad = self.client.post("/api/v1/admin/trains", json={
+            "train_no": "99998",
+            "train_name": "Invalid Station Test",
+            "running_days": ["MON"],
+            "stops": [
+                {"station_code": "INVALID_XYZ", "stop_seq": 1, "arrival_time": "08:00:00", "departure_time": "08:00:00", "day_no": 1, "distance_km": 0.0},
+                {"station_code": "SBC", "stop_seq": 2, "arrival_time": "10:00:00", "departure_time": "10:00:00", "day_no": 1, "distance_km": 100.0}
+            ]
+        })
+        self.assertEqual(res_bad.status_code, 400)
 
 if __name__ == "__main__":
     import multiprocessing as mp

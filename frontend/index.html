@@ -325,7 +325,7 @@
         <div>
           <div class="admin-ws-eyebrow">ADMINISTRATION CONSOLE</div>
           <h2 class="admin-ws-title">Timetable & System Operations</h2>
-          <p class="admin-ws-sub">Manage railway schedules, passenger accounts, search telemetry, worker processes, and Gmail OTP delivery.</p>
+          <p class="admin-ws-sub">Manage railway schedules, passenger accounts, worker processes, and Gmail OTP delivery.</p>
         </div>
         <div class="admin-ws-top-actions">
           <button type="button" class="secondary-btn-sm" onclick="refreshAdminWorkspace()">
@@ -352,10 +352,6 @@
           <strong class="kpi-val" id="kpi-users">—</strong>
         </div>
         <div class="admin-kpi-card">
-          <span class="kpi-label">Logged Searches</span>
-          <strong class="kpi-val" id="kpi-logs">—</strong>
-        </div>
-        <div class="admin-kpi-card">
           <span class="kpi-label">Index Reload Speed</span>
           <strong class="kpi-val kpi-green" id="kpi-reload">— ms</strong>
         </div>
@@ -369,9 +365,6 @@
           </button>
           <button type="button" class="admin-tab" id="admin-tab-users" onclick="switchAdminTab('users')">
             Users & Access Control
-          </button>
-          <button type="button" class="admin-tab" id="admin-tab-logs" onclick="switchAdminTab('logs')">
-            Search Telemetry & Audit
           </button>
           <button type="button" class="admin-tab" id="admin-tab-smtp" onclick="switchAdminTab('smtp')">
             Gmail SMTP Manager
@@ -459,54 +452,7 @@
           </div>
         </div>
 
-        <!-- Tab 3: Search Telemetry & Data Issues -->
-        <div class="admin-tab-content" id="admin-view-logs" style="display: none;">
-          <div class="admin-toolbar">
-            <div class="telemetry-summary-pills">
-              <span class="tele-pill">Total Queries: <strong id="tele-total">0</strong></span>
-              <span class="tele-pill">Avg Latency: <strong id="tele-avg">0 ms</strong></span>
-              <span class="tele-pill">Errors (4xx/5xx): <strong id="tele-errors">0</strong></span>
-            </div>
-            <div class="admin-actions-group">
-              <button type="button" class="secondary-btn-sm" onclick="loadAdminLogs()">Refresh Logs</button>
-              <button type="button" class="delete-btn-xs" style="padding: 0.45rem 0.85rem; font-size: 0.8rem;" onclick="clearAdminLogs()">Clear Search Logs</button>
-            </div>
-          </div>
-
-          <div class="admin-table-container" style="margin-bottom: 1.5rem;">
-            <table class="admin-table">
-              <thead>
-                <tr>
-                  <th>Log ID</th>
-                  <th>Search Type</th>
-                  <th>Parameters</th>
-                  <th>HTTP Status</th>
-                  <th>Latency</th>
-                  <th>Timestamp (UTC)</th>
-                </tr>
-              </thead>
-              <tbody id="admin-logs-tbody"></tbody>
-            </table>
-          </div>
-
-          <h4 class="admin-sub-heading">Dataset Integrity & Validation Issues (DATA_ISSUE Table)</h4>
-          <div class="admin-table-container">
-            <table class="admin-table">
-              <thead>
-                <tr>
-                  <th>Issue ID</th>
-                  <th>Entity Type</th>
-                  <th>Reference</th>
-                  <th>Issue Description</th>
-                  <th>Detected At</th>
-                </tr>
-              </thead>
-              <tbody id="admin-issues-tbody"></tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- Tab 4: Gmail SMTP Manager -->
+        <!-- Tab 3: Gmail SMTP Manager -->
         <div class="admin-tab-content" id="admin-view-smtp" style="display: none;">
           <div class="smtp-grid-layout">
             <form id="smtp-settings-form" class="smtp-card-panel" onsubmit="handleSaveSmtp(event)">
