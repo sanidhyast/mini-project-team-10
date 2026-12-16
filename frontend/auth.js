@@ -67,6 +67,16 @@ function updateNavAuthUI() {
   }
 }
 
+async function postAuthJson(path, payload) {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  return { ok: res.ok, data };
+}
+
 async function handleInlineLogin(e) {
   e.preventDefault();
   const idEl = document.getElementById('inline-login-id');
@@ -81,16 +91,11 @@ async function handleInlineLogin(e) {
   btn.textContent = 'Signing In...';
 
   try {
-    const res = await fetch(`${API_BASE}/api/v1/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ identifier, password })
-    });
-    const data = await res.json();
+    const { ok, data } = await postAuthJson('/api/v1/auth/login', { identifier, password });
     btn.disabled = false;
     btn.textContent = 'Sign In';
 
-    if (!res.ok) {
+    if (!ok) {
       showToast(data.message || 'Invalid credentials', 'error');
       return;
     }
@@ -149,16 +154,11 @@ async function handleRegisterStep1(e) {
   btn.innerHTML = 'Sending Code...';
 
   try {
-    const res = await fetch(`${API_BASE}/api/v1/auth/register-init`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ full_name: fullName, mobile, email, dob, gender })
-    });
-    const data = await res.json();
+    const { ok, data } = await postAuthJson('/api/v1/auth/register-init', { full_name: fullName, mobile, email, dob, gender });
     btn.disabled = false;
     btn.innerHTML = '<span>Send Verification OTP</span>';
 
-    if (!res.ok) {
+    if (!ok) {
       showToast(data.message || 'Registration failed', 'error');
       return;
     }
