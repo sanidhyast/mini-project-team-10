@@ -1,28 +1,3 @@
-"""
-Engine E4 — Query & Result Interface Gateway (Process P1 · Web, Security & Networks)
-
-FastAPI REST API server providing:
-1. Journey Search REST API:
-   - GET /api/v1/search/journey
-   - TRACEABILITY: [FR-01], [FR-02], [FR-03], [FR-04], [NFR-01] (<= 3.0s latency), [NFR-04] (HTTP 400 validation).
-2. Travel Together Coordinated Search REST API:
-   - POST /api/v1/search/travel-together
-   - TRACEABILITY: [FR-10], [FR-11], [FR-12], [NFR-01], [NFR-04].
-3. User Authentication & Verification REST APIs:
-   - POST /api/v1/auth/register-init (Generate OTP & dispatch email)
-   - POST /api/v1/auth/verify-otp (Verify 6-digit OTP token)
-   - POST /api/v1/auth/complete-registration (Salted hash password creation)
-   - POST /api/v1/auth/login (Credential authentication)
-4. Admin Timetable CRUD & Hot Snapshot Rebuild:
-   - GET/POST /api/v1/admin/trains
-   - GET/PUT/DELETE /api/v1/admin/trains/{train_no}
-   - POST /api/v1/admin/rebuild-index [NFR-04 Supplemental]
-5. Static SPA UI Server:
-   - Serves authentic Indian Railways responsive frontend with search gating.
-6. Telemetry & SEARCH_LOG persistence:
-   - Measures end-to-end response times and logs audit records to SQLite SEARCH_LOG table.
-"""
-
 import os
 import sys
 import time
@@ -35,7 +10,6 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-# Ensure mini-project-team-10 is on path
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
@@ -61,7 +35,6 @@ app.add_middleware(
 
 FRONTEND_DIR = os.path.join(BASE_DIR, "frontend")
 
-# Pydantic schemas
 class TravelTogetherRequest(BaseModel):
     origins: List[str] = Field(..., example=["SBC", "UBL"])
     destination: str = Field(..., example="CSMT")
@@ -114,16 +87,11 @@ class TrainSaveRequest(BaseModel):
     running_days: List[str]
     stops: List[TrainStopItem]
 
-# Services
 def get_gateway_index_service():
     return get_data_index_service()
 
 def get_gateway_orchestrator():
     return get_orchestrator()
-
-# ==============================================================================
-# REST API ENDPOINTS & SEARCH TELEMETRY [FR-01, FR-10, NFR-01, NFR-04]
-# ==============================================================================
 
 @app.get("/api/v1/search/journey")
 async def search_journey_api(
@@ -132,11 +100,6 @@ async def search_journey_api(
     date: Optional[str] = Query(None, description="Journey date YYYY-MM-DD"),
     simulate_timeout: bool = Query(False, description="Simulate worker timeout for resilience test")
 ):
-    """
-    [FR-01, FR-02, FR-03, FR-04, NFR-01, NFR-04]
-    Direct & Connecting journey search. Dispatches to Engine E3 via Python interface.
-    Measures end-to-end latency and persists audit records to SQLite SEARCH_LOG table.
-    """
     t_start = time.perf_counter()
     params_str = json.dumps({"source": source, "destination": destination, "date": date})
 
@@ -148,7 +111,6 @@ async def search_journey_api(
     elapsed_ms = (time.perf_counter() - t_start) * 1000.0
     status_code = res.get("status_code", 200)
 
-    # Persist to SEARCH_LOG table [NFR-01, NFR-02 telemetry]
     get_gateway_index_service().log_search("JOURNEY", params_str, status_code, elapsed_ms)
 
     res["response_time_ms"] = round(elapsed_ms, 2)
@@ -156,10 +118,6 @@ async def search_journey_api(
 
 @app.post("/api/v1/search/travel-together")
 async def search_travel_together_api(payload: TravelTogetherRequest):
-    """
-    [FR-10, FR-11, FR-12, NFR-01, NFR-04]
-    Travel Together multi-origin coordinated search. Dispatches to Engine E3.
-    """
     t_start = time.perf_counter()
     params_str = json.dumps({
         "origins": payload.origins,
@@ -180,7 +138,6 @@ async def search_travel_together_api(payload: TravelTogetherRequest):
     elapsed_ms = (time.perf_counter() - t_start) * 1000.0
     status_code = res.get("status_code", 200)
 
-    # Persist to SEARCH_LOG table [NFR-01, NFR-02 telemetry]
     get_gateway_index_service().log_search("TRAVEL_TOGETHER", params_str, status_code, elapsed_ms)
 
     res["response_time_ms"] = round(elapsed_ms, 2)
@@ -192,13 +149,6 @@ async def graph_analysis_api(
     destination: str = Query(..., description="Destination station code"),
     date: str = Query("2026-11-10", description="Date YYYY-MM-DD")
 ):
-    """
-    [Graph Algorithms Evaluation]
-    Evaluates connecting route options across Dijkstra, BFS, and DFS graph engines:
-    - Dijkstra: Shortest physical track distance (km)
-    - BFS: Minimal transfer hops level-by-level
-    - DFS: Viable alternative routing corridor exploration
-    """
     from engines.e1_route_compute import dijkstra_shortest_path, bfs_shortest_transfers, dfs_find_all_paths
     idx = get_gateway_index_service()
 
@@ -249,8 +199,6 @@ async def health_check_api():
         "database_and_index": stats
     }
 
-# ================= Authentication Endpoints =================
-
 @app.post("/api/v1/auth/register-init")
 async def register_init_api(payload: RegisterInitRequest):
     svc = get_gateway_index_service()
@@ -270,7 +218,6 @@ async def register_init_api(payload: RegisterInitRequest):
         "email": payload.email.lower().strip(),
         "smtp_configured": is_smtp_set
     }
-    # If in local testing or warning present, include test OTP hint
     if not is_smtp_set or warn:
         resp["simulated_otp"] = otp
         resp["hint"] = "SMTP not yet configured or in simulation mode. Use the displayed code to verify, or configure Gmail App Password in Admin."
@@ -283,7 +230,7 @@ async def verify_otp_api(payload: VerifyOtpRequest):
     ok, err_msg = svc.verify_registration_otp(payload.email, payload.otp)
     if not ok:
         return JSONResponse(status_code=400, content={"status": "ERROR", "message": err_msg})
-    return JSONResponse(status_code=200, content={"status": "SUCCESS", "message": "Email verified successfully. You may now create your password."})
+    return JSONResponse(status_code=200, content={"status": "SUCCESS", "message": "Email verified. Choose an account password to continue."})
 
 @app.post("/api/v1/auth/complete-registration")
 async def complete_registration_api(payload: CompleteRegistrationRequest):
@@ -304,7 +251,6 @@ async def login_api(payload: LoginRequest):
     if not user:
         return JSONResponse(status_code=401, content={"status": "ERROR", "message": "Invalid email/username or password."})
 
-    # Simple session token for the user/admin
     token = f"token_{user['user_id']}_{int(time.time())}"
     return JSONResponse(status_code=200, content={
         "status": "SUCCESS",
@@ -312,8 +258,6 @@ async def login_api(payload: LoginRequest):
         "token": token,
         "user": user
     })
-
-# ================= Admin Timetable Endpoints =================
 
 @app.get("/api/v1/admin/trains")
 async def admin_list_trains_api(
@@ -378,7 +322,6 @@ async def admin_rebuild_index_api():
 async def get_smtp_config_api():
     from engines.email_service import get_smtp_config
     cfg = get_smtp_config()
-    # Mask password for security
     masked_pass = "********" if cfg.get("smtp_password") else ""
     return {
         "smtp_host": cfg.get("smtp_host", "smtp.gmail.com"),
@@ -436,7 +379,6 @@ async def admin_delete_user_api(user_id: int):
         return JSONResponse(status_code=400, content={"status": "ERROR", "message": msg})
     return {"status": "SUCCESS", "message": msg}
 
-# Mount static frontend
 if os.path.exists(FRONTEND_DIR):
     app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
 
