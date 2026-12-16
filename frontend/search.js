@@ -18,7 +18,7 @@ async function handleJourneySearch(e) {
 
   toggleTogetherDrawer(false);
 
-  showLoading('Searching direct and smart connecting routes (E1 Worker Pool)...');
+  showLoading('Searching direct and connecting train routes...');
 
   try {
     const url = `${API_BASE}/api/v1/search/journey?source=${encodeURIComponent(src)}&destination=${encodeURIComponent(dst)}&date=${encodeURIComponent(date)}`;
@@ -135,8 +135,8 @@ function renderJourneyResults(response, src, dst) {
 
   } else if (mode === 'CONNECTING') {
     modeBadge.className = 'mode-badge connecting';
-    modeBadge.textContent = 'CONNECTING (DEPTH 2)';
-    bannerText.textContent = `No direct trains. Routed via connecting hub ranked by MINIMUM DISTANCE (Transfer Buffer &ge; 30m enforced). Found ${results.length} journey(s).`;
+    modeBadge.textContent = 'CONNECTING ROUTE';
+    bannerText.textContent = `No direct trains. Ranked by shortest distance with at least 30 min transfer time (${results.length} option${results.length === 1 ? '' : 's'}).`;
 
     if (results.length === 0) {
       renderEmptyState('NO_ROUTE', `No feasible 2-leg connecting journey found between ${src} and ${dst} with &ge; 30 min buffer.`);
@@ -184,7 +184,7 @@ function renderJourneyResults(response, src, dst) {
             <div class="layover-badge">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
               <span>Layover at ${j.transfer_station}: <strong>${j.waiting_formatted}</strong></span>
-              <span class="buffer-compliance-tag">Buffer Valid (&ge; 30m)</span>
+              <span class="buffer-compliance-tag">30m+ Transfer OK</span>
             </div>
           </div>
 

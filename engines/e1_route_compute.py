@@ -23,12 +23,6 @@ def time_to_min(time_str: str) -> int:
         return 0
 
 
-def min_to_time(minutes: int) -> str:
-    hh = (minutes // 60) % 24
-    mm = minutes % 60
-    return f"{hh:02d}:{mm:02d}"
-
-
 def get_day_of_week(date_str: str) -> str:
     dt = datetime.fromisoformat(date_str.strip())
     return DAYS_MAP[dt.weekday()]
