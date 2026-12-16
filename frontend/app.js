@@ -46,7 +46,6 @@ function loadUserSession() {
 }
 
 function updateNavAuthUI() {
-  const guestNav = document.getElementById('auth-guest-nav');
   const userNav = document.getElementById('auth-user-nav');
   const nameEl = document.getElementById('nav-user-name');
   const roleEl = document.getElementById('nav-user-role');
@@ -59,7 +58,6 @@ function updateNavAuthUI() {
   const togetherDrawer = document.getElementById('together-merge-card');
 
   if (currentUser) {
-    if (guestNav) guestNav.style.display = 'none';
     if (userNav) userNav.style.display = 'flex';
 
     if (nameEl) nameEl.textContent = currentUser.full_name || 'User';
@@ -79,12 +77,11 @@ function updateNavAuthUI() {
       if (adminBtn) adminBtn.style.display = 'none';
     }
 
-    // Authenticated: reveal BOOK TICKET search form, hide inline guest login
+    // Authenticated: reveal search form, hide inline guest login
     if (authSearch) authSearch.style.display = 'block';
     if (guestLogin) guestLogin.style.display = 'none';
   } else {
     // Unauthenticated: hide search option and results, display inline guest login
-    if (guestNav) guestNav.style.display = 'flex';
     if (userNav) userNav.style.display = 'none';
     if (adminBtn) adminBtn.style.display = 'none';
 
@@ -460,10 +457,12 @@ function renderJourneyResults(response, src, dst) {
   const coTravelerBannerHTML = `
     <div class="travel-together-invitation-card" id="together-invite-banner">
       <div class="invite-content">
-        <div class="invite-icon">🤝</div>
+        <div class="invite-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        </div>
         <div class="invite-text">
           <h4>Traveling with friends boarding from different stations?</h4>
-          <p>Find shared trains heading to <strong>${dst}</strong> and coordinate where you can meet on board!</p>
+          <p>Find shared trains heading to <strong>${dst}</strong> and coordinate where you can meet on board.</p>
         </div>
       </div>
       <button type="button" class="accent-btn" onclick="openTravelTogetherDrawer()">
@@ -524,7 +523,7 @@ function renderJourneyResults(response, src, dst) {
 
         <div class="card-footer-action">
           <button type="button" class="accent-btn-sm" onclick="openTravelTogetherDrawer()">
-            🤝 Coordinate Group Trip on this Corridor
+            Coordinate Group Trip on this Corridor
           </button>
         </div>
       </div>
@@ -767,7 +766,7 @@ function renderTravelTogetherResults(response, origins, dst) {
       <div class="joining-highlight-box">
         <div>
           <span class="joining-station-title">Optimal Joining Station & Time</span>
-          <div class="joining-station-val">🤝 ${t.joining_station_name} (${t.joining_station})</div>
+          <div class="joining-station-val">${t.joining_station_name} (${t.joining_station})</div>
         </div>
         <div style="text-align: right;">
           <span style="font-size: 0.75rem; color: #86198f; font-weight: 700;">Departure After Joining</span>
@@ -794,7 +793,7 @@ function renderTravelTogetherResults(response, origins, dst) {
               <td>${b.departure_time}</td>
               <td>${t.destination_arrival_time}</td>
               <td>
-                ${b.is_joining_station ? '<span class="badge" style="background: #f0abfc; color: #701a75;">★ Group Joins Here</span>' : '<span style="color: #64748b;">Early Boarder</span>'}
+                ${b.is_joining_station ? '<span class="badge" style="background: #f0abfc; color: #701a75;">Group Joins Here</span>' : '<span style="color: #64748b;">Early Boarder</span>'}
               </td>
             </tr>
           `).join('')}
@@ -981,12 +980,12 @@ async function rebuildPersistentIndex() {
     const res = await fetch(`${API_BASE}/api/v1/admin/rebuild-index`, { method: 'POST' });
     const data = await res.json();
     btn.disabled = false;
-    btn.innerHTML = '⚡ Rebuild Index Snapshot';
+    btn.innerHTML = 'Rebuild Index Snapshot';
 
     showToast(`Persistent Index Snapshot rebuilt in ${data.reload_ms} ms!`, 'success', 6000);
   } catch (err) {
     btn.disabled = false;
-    btn.innerHTML = '⚡ Rebuild Index Snapshot';
+    btn.innerHTML = 'Rebuild Index Snapshot';
     showToast(`Rebuild failed: ${err.message}`, 'error');
   }
 }

@@ -119,57 +119,6 @@ body {
   gap: 0.75rem;
 }
 
-.auth-btn-group {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-}
-
-.nav-login-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  background: #ffffff;
-  border: 1.5px solid #213d77;
-  color: #213d77;
-  font-size: 0.8125rem;
-  font-weight: 800;
-  padding: 0.45rem 1rem;
-  border-radius: 6px;
-  cursor: pointer;
-  letter-spacing: 0.5px;
-  transition: all 0.15s ease;
-}
-
-.nav-login-btn:hover {
-  background: #f0f4f8;
-  border-color: #172554;
-  color: #172554;
-}
-
-.nav-register-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  background: #fb792b;
-  border: 1.5px solid #fb792b;
-  color: #ffffff;
-  font-size: 0.8125rem;
-  font-weight: 800;
-  padding: 0.45rem 1.1rem;
-  border-radius: 6px;
-  cursor: pointer;
-  letter-spacing: 0.5px;
-  box-shadow: 0 2px 6px rgba(251, 121, 43, 0.25);
-  transition: all 0.15s ease;
-}
-
-.nav-register-btn:hover {
-  background: #ea580c;
-  border-color: #ea580c;
-  box-shadow: 0 4px 10px rgba(251, 121, 43, 0.35);
-}
-
 .user-profile-menu {
   display: flex;
   align-items: center;
@@ -921,10 +870,11 @@ body {
   height: 40px;
   border-radius: var(--radius-md);
   background: #ede9fe;
-  font-size: 1.25rem;
+  color: #4338ca;
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
 .together-merge-title h3 {
@@ -1053,7 +1003,15 @@ body {
 }
 
 .invite-icon {
-  font-size: 1.75rem;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  background: #e0e7ff;
+  color: #3730a3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .invite-text h4 {
@@ -1540,8 +1498,9 @@ body {
 }
 
 .otp-mail-icon {
-  font-size: 2rem;
-  margin-bottom: 0.5rem;
+  display: flex;
+  justify-content: center;
+  margin-bottom: 0.6rem;
 }
 
 .otp-input-box {

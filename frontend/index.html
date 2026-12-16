@@ -31,20 +31,8 @@
         </div>
       </div>
 
-      <!-- Right Header: Auth & Profile Area -->
+      <!-- Right Header: Profile Area (Shown after sign-in) -->
       <div class="nav-actions">
-        <!-- Guest View -->
-        <div id="auth-guest-nav" class="auth-btn-group">
-          <button type="button" class="nav-login-btn" onclick="openLoginModal()">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
-            <span>LOGIN</span>
-          </button>
-          <button type="button" class="nav-register-btn" onclick="openRegisterModal()">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
-            <span>REGISTER</span>
-          </button>
-        </div>
-
         <!-- Logged-in User View -->
         <div id="auth-user-nav" class="user-profile-menu" style="display: none;">
           <div class="user-avatar" id="nav-user-avatar">U</div>
@@ -176,10 +164,12 @@
     <div class="together-merge-card" id="together-merge-card" style="display: none;">
       <div class="together-merge-header">
         <div class="together-merge-title">
-          <div class="together-icon-box">🤝</div>
+          <div class="together-icon-box">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </div>
           <div>
             <h3>Travel Together with Friends</h3>
-            <p>Board from different origin stations on a common train and join together at the optimal meeting station!</p>
+            <p>Board from different origin stations on a common train and join together at the optimal meeting station.</p>
           </div>
         </div>
         <button type="button" class="ghost-btn-sm" onclick="toggleTogetherDrawer(false)">Close ×</button>
@@ -299,7 +289,9 @@
       <form id="register-step2-form" style="display: none;" onsubmit="handleRegisterStep2(event)">
         <div class="modal-body">
           <div class="otp-instruction-card">
-            <div class="otp-mail-icon">✉️</div>
+            <div class="otp-mail-icon">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1e3a8a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+            </div>
             <p>We've sent a 6-digit verification code to <strong id="otp-display-email">your email</strong>.</p>
             <span class="otp-hint-badge" id="otp-simulation-hint" style="display: none;">Simulated Code</span>
           </div>
@@ -326,7 +318,7 @@
       <form id="register-step3-form" style="display: none;" onsubmit="handleRegisterStep3(event)">
         <div class="modal-body">
           <div class="success-callout">
-            <span>✓ Email verified! Please set a secure password for your account.</span>
+            <span>Email verified. Please set a secure password for your account.</span>
           </div>
 
           <div class="form-group">
@@ -402,10 +394,10 @@
       <!-- Admin Tab Switcher -->
       <div class="admin-tabs-bar">
         <button type="button" class="admin-tab active" id="admin-tab-trains" onclick="switchAdminTab('trains')">
-          🚆 Train Timetable CRUD
+          Train Timetable CRUD
         </button>
         <button type="button" class="admin-tab" id="admin-tab-smtp" onclick="switchAdminTab('smtp')">
-          ⚙️ Gmail SMTP Settings
+          Gmail SMTP Settings
         </button>
       </div>
 
@@ -418,7 +410,7 @@
           <div class="admin-actions-group">
             <button type="button" class="primary-btn-sm" onclick="openTrainEditorModal()">+ Add New Train</button>
             <button type="button" class="accent-btn-sm" onclick="rebuildPersistentIndex()" id="admin-rebuild-btn" title="Rebuilds index and measures reload speed">
-              ⚡ Rebuild Index Snapshot
+              Rebuild Index Snapshot
             </button>
           </div>
         </div>
