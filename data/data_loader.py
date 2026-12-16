@@ -1,15 +1,3 @@
-"""
-RailSearch - Data Seeder & Normalizer
-Extracts and normalizes raw Indian Railways data into stations.csv, trains.csv, train_stops.csv, running_days.csv.
-Enriches with deterministic corridors specified in Engineering Requirements:
-1. Direct Corridor: SBC -> CSMT (Train 11302 Udyan Express)
-2. Travel Together Corridor: ['SBC', 'UBL'] -> CSMT (Train 11302, joining at UBL)
-3. No-Direct / Connecting Corridor: UBL -> SMET via RRB (Layover 50m >= 30m, Rank 1)
-   Alternative Hub: DVG (Layover 75m >= 30m, Rank 2)
-   Alternative Hub: ASK (Layover 15m < 30m, REJECTED by Transfer Buffer Rule)
-4. Non-running day special: 99901 (Sunday only)
-"""
-
 import os
 import csv
 import logging
@@ -34,7 +22,6 @@ def build_datasets():
     train_stops = []
     running_days = []
 
-    # 1. Add core test stations guaranteed
     core_stations = [
         {"station_code": "SBC", "station_name": "KSR Bengaluru City Junction", "city": "Bengaluru"},
         {"station_code": "UBL", "station_name": "SSS Hubballi Junction", "city": "Hubballi"},
@@ -56,7 +43,6 @@ def build_datasets():
     for s in core_stations:
         stations[s["station_code"]] = s
 
-    # 2. Extract real data from merged_railway_dataset.csv if present
     TARGET_TRAIN_TYPES = {'Express', 'SF', 'Raj', 'Shtb', 'JShtb'}
     CORE_CODES = {s["station_code"] for s in core_stations}
 
@@ -87,7 +73,7 @@ def build_datasets():
                     t_no = (row.get("\ufefftrain_number") or row.get("train_number") or "").strip()
                     if t_no not in target_train_ids:
                         continue
-                    
+
                     st_code = (row.get("station_code") or "").strip().upper()
                     t_name = (row.get("train_name") or "").strip()
 
@@ -116,7 +102,6 @@ def build_datasets():
                         arr = (row.get("arrival_time") or "").strip()
                         dep = (row.get("departure_time") or "").strip()
 
-                        # Distance from source: if missing or 0 at seq > 1, calculate proportional rail km
                         try:
                             dist = float(row.get("distance_from_source") or 0.0)
                             if dist == 0.0 and seq > 1:
@@ -151,11 +136,8 @@ def build_datasets():
     else:
         logging.warning("Raw dataset file not found, seeding purely deterministic dataset.")
 
-    # 3. Deterministic Seed Corridors (as specified in Master Engineering Specification)
-    logging.info("Injecting Master Engineering Specification seed corridors...")
+    logging.info("Adding core corridor routes...")
 
-    # Corridor 1 & Travel Together: Train 11302 (Udyan Express)
-    # SBC -> YPR -> ASK -> RRB -> DVG -> UBL -> BGM -> PUNE -> KYN -> CSMT
     trains["11302"] = {"train_no": "11302", "train_name": "Udyan Express"}
     for d in DAYS_ALL:
         running_days.append({"train_no": "11302", "day_of_week": d})
@@ -172,7 +154,6 @@ def build_datasets():
         {"station_code": "KYN", "stop_seq": 9, "arr": "18:40:00", "dep": "18:43:00", "day": 2, "dist": 1085.0},
         {"station_code": "CSMT", "stop_seq": 10, "arr": "20:15:00", "dep": "20:15:00", "day": 2, "dist": 1139.0},
     ]
-    # Remove any existing 11302 stops and add deterministic
     train_stops = [s for s in train_stops if s["train_no"] != "11302"]
     for s in udyan_stops:
         train_stops.append({
@@ -186,9 +167,6 @@ def build_datasets():
             "distance_km": s["dist"]
         })
 
-    # Corridor 2: Connecting Corridor UBL -> SMET (No direct train between UBL and SMET)
-    # Leg 1 Train: 12079 (Jan Shatabdi Express)
-    # UBL (dep 06:00:00) -> DVG (arr 07:30, dep 07:35) -> RRB (arr 09:10, dep 09:15) -> ASK (arr 10:00, dep 10:05)
     trains["12079"] = {"train_no": "12079", "train_name": "Jan Shatabdi Express"}
     for d in DAYS_ALL:
         running_days.append({"train_no": "12079", "day_of_week": d})
@@ -210,9 +188,6 @@ def build_datasets():
             "distance_km": s["dist"]
         })
 
-    # Leg 2 via RRB: Train 56240 (Birur-Shivamogga Passenger)
-    # Departs RRB at 10:00:00 (Layover at RRB = 10:00 - 09:10 = 50 min >= 30 min -> VALID)
-    # Arrives SMET at 11:05:00 (Distance: 63 km, Total distance from UBL = 206 + 63 = 269 km -> RANK #1 MINIMUM DISTANCE)
     trains["56240"] = {"train_no": "56240", "train_name": "Birur Shivamogga Passenger"}
     for d in DAYS_ALL:
         running_days.append({"train_no": "56240", "day_of_week": d})
@@ -232,9 +207,6 @@ def build_datasets():
             "distance_km": s["dist"]
         })
 
-    # Leg 2 Alternative via DVG: Train 17315 (Davangere-Shivamogga Link)
-    # Departs DVG at 08:45:00 (Layover at DVG = 08:45 - 07:30 = 75 min >= 30 min -> VALID)
-    # Arrives SMET at 11:45:00 (Distance: 142 km, Total distance from UBL = 143 + 142 = 285 km -> RANK #2)
     trains["17315"] = {"train_no": "17315", "train_name": "Davangere Shimoga Link"}
     for d in DAYS_ALL:
         running_days.append({"train_no": "17315", "day_of_week": d})
@@ -254,9 +226,6 @@ def build_datasets():
             "distance_km": s["dist"]
         })
 
-    # Buffer Rejection Test via ASK: Train 16205 (Arsikere-Shivamogga Shuttle)
-    # Departs ASK at 10:15:00. Jan Shatabdi arrives ASK at 10:00:00.
-    # Layover at ASK = 10:15 - 10:00 = 15 min (< 30 min -> REJECTED by NFR-03)
     trains["16205"] = {"train_no": "16205", "train_name": "Arsikere Shimoga Shuttle"}
     for d in DAYS_ALL:
         running_days.append({"train_no": "16205", "day_of_week": d})
@@ -276,7 +245,6 @@ def build_datasets():
             "distance_km": s["dist"]
         })
 
-    # Special Train: 99901 (Sunday Only express SBC -> CSMT)
     trains["99901"] = {"train_no": "99901", "train_name": "Sunday Special Express"}
     running_days.append({"train_no": "99901", "day_of_week": "SUN"})
     train_stops = [s for s in train_stops if s["train_no"] != "99901"]
@@ -295,7 +263,6 @@ def build_datasets():
             "distance_km": s["dist"]
         })
 
-    # Day-crossing midnight test train: 99902 (Leaves SBC at 23:45 Day 1, arrives DVG at 04:30 Day 2)
     trains["99902"] = {"train_no": "99902", "train_name": "Midnight Express"}
     for d in DAYS_ALL:
         running_days.append({"train_no": "99902", "day_of_week": d})
@@ -315,8 +282,6 @@ def build_datasets():
             "distance_km": s["dist"]
         })
 
-    # Ensure deliberate malformed rows exist in a test staging file to verify DATA_ISSUE logging
-    # 4. Write CSV files
     logging.info(f"Writing {STATIONS_CSV} ({len(stations)} records)...")
     with open(STATIONS_CSV, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=["station_code", "station_name", "city"])
@@ -329,7 +294,6 @@ def build_datasets():
         writer.writeheader()
         writer.writerows(trains.values())
 
-    # De-duplicate train_stops by (train_no, stop_seq) and (train_no, station_code)
     seen_stop_keys = set()
     seen_train_stations = set()
     valid_train_stops = []
@@ -348,7 +312,6 @@ def build_datasets():
         writer.writeheader()
         writer.writerows(valid_train_stops)
 
-    # De-duplicate running_days by (train_no, day_of_week)
     seen_rd = set()
     valid_running_days = []
     for rd in running_days:
