@@ -20,8 +20,8 @@ from engines.e3_orchestrator import get_orchestrator
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [E4-GATEWAY] %(message)s")
 
 app = FastAPI(
-    title="RailSearch Engine — Team 10",
-    description="Multi-Process Railway Search Engine with Persistent Inverted Index",
+    title="RailSearch Engine",
+    description="Indian Railways route finder and timetable service",
     version="1.0.0"
 )
 
@@ -220,7 +220,7 @@ async def register_init_api(payload: RegisterInitRequest):
     }
     if not is_smtp_set or warn:
         resp["simulated_otp"] = otp
-        resp["hint"] = "SMTP not yet configured or in simulation mode. Use the displayed code to verify, or configure Gmail App Password in Admin."
+        resp["hint"] = "SMTP is not configured. Use the code shown on screen or set Gmail SMTP in Admin."
 
     return JSONResponse(status_code=200, content=resp)
 
