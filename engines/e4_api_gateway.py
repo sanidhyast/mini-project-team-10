@@ -3,8 +3,8 @@ import sys
 import time
 import json
 import logging
-from typing import List, Optional, Dict, Any
-from fastapi import FastAPI, Request, Query, HTTPException, Response
+from typing import List, Optional
+from fastapi import FastAPI, Query, HTTPException
 from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
