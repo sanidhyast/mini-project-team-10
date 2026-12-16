@@ -7,26 +7,6 @@ from typing import Dict, List, Any, Optional, Tuple
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [E3-ORCHESTRATOR] %(message)s")
 
-class RequestStateMachine:
-    def __init__(self, request_id: str, request_type: str):
-        self.request_id = request_id
-        self.request_type = request_type
-        self.history: List[Tuple[str, float]] = []
-        self.current_state = "RECEIVED"
-        self.transition("RECEIVED")
-
-    def transition(self, new_state: str):
-        self.current_state = new_state
-        self.history.append((new_state, time.perf_counter()))
-        logging.debug(f"[StateReq {self.request_id}] -> {new_state}")
-
-    def get_summary(self) -> Dict[str, Any]:
-        return {
-            "current_state": self.current_state,
-            "states_traversed": [s[0] for s in self.history],
-            "total_states": len(self.history)
-        }
-
 class SearchOrchestrator:
     def __init__(self, num_workers: int = 2, timeout_sec: float = 3.0):
         self.num_workers = num_workers
@@ -131,7 +111,14 @@ class SearchOrchestrator:
 
         return True, None
 
-    def _dispatch_and_wait(self, req_id: str, sm: RequestStateMachine, task_payload: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], Optional[Dict[str, Any]]]:
+    def _state_summary(self, states: List[str]) -> Dict[str, Any]:
+        return {
+            "current_state": states[-1],
+            "states_traversed": list(states),
+            "total_states": len(states),
+        }
+
+    def _dispatch_and_wait(self, req_id: str, states: List[str], task_payload: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], Optional[Dict[str, Any]]]:
         import queue
         self.task_queue.put(task_payload)
         t_start = time.perf_counter()
@@ -151,35 +138,31 @@ class SearchOrchestrator:
                 logging.debug(f"Queue get exception: {e}")
                 time.sleep(0.01)
 
-        sm.transition("FAILED")
-        sm.transition("RESPONDED")
+        states.extend(["FAILED", "RESPONDED"])
         logging.error(f"[Watchdog] Task {req_id} timed out after {self.timeout_sec}s. Respawning worker pool...")
         self._respawn_all_workers()
         return None, {
             "status_code": 503,
             "status": "INTERNAL_ERROR",
             "message": f"Search worker timed out (> {self.timeout_sec}s) or hung. Worker process respawned by Watchdog supervisor.",
-            "state_machine": sm.get_summary()
+            "state_machine": self._state_summary(states)
         }
 
     def execute_journey_search(self, source: str, destination: str, date_str: str, simulate_timeout: bool = False) -> Dict[str, Any]:
         req_id = str(uuid.uuid4())
-        sm = RequestStateMachine(req_id, "JOURNEY")
-        sm.transition("VALIDATING")
+        states = ["RECEIVED", "VALIDATING"]
 
         is_valid, err_msg = self.validate_journey_request(source, destination, date_str)
         if not is_valid:
-            sm.transition("REJECTED")
-            sm.transition("RESPONDED")
+            states.extend(["REJECTED", "RESPONDED"])
             return {
                 "status_code": 400,
                 "status": "VALIDATION_ERROR",
                 "message": err_msg,
-                "state_machine": sm.get_summary()
+                "state_machine": self._state_summary(states)
             }
 
-        sm.transition("VALIDATED")
-        sm.transition("SEARCHING_DIRECT")
+        states.extend(["VALIDATED", "SEARCHING_DIRECT"])
 
         task_payload = {
             "task_id": req_id,
@@ -193,22 +176,22 @@ class SearchOrchestrator:
             }
         }
 
-        response, err_resp = self._dispatch_and_wait(req_id, sm, task_payload)
+        response, err_resp = self._dispatch_and_wait(req_id, states, task_payload)
         if err_resp is not None:
             return err_resp
 
         mode = response.get("mode", "DIRECT")
         if mode == "CONNECTING":
-            sm.transition("SEARCHING_CONNECTING")
+            states.append("SEARCHING_CONNECTING")
 
         if response.get("status") == "SUCCESS":
-            sm.transition("COMPLETED")
+            states.append("COMPLETED")
         elif response.get("status") == "NO_ROUTE":
-            sm.transition("NO_RESULT")
+            states.append("NO_RESULT")
         else:
-            sm.transition("FAILED")
+            states.append("FAILED")
 
-        sm.transition("RESPONDED")
+        states.append("RESPONDED")
 
         return {
             "status_code": 200,
@@ -217,27 +200,24 @@ class SearchOrchestrator:
             "data": response.get("data", []),
             "worker_pid": response.get("worker_pid"),
             "computation_ms": response.get("elapsed_ms", 0.0),
-            "state_machine": sm.get_summary()
+            "state_machine": self._state_summary(states)
         }
 
     def execute_travel_together_search(self, origins: List[str], destination: str, date_str: str, simulate_timeout: bool = False) -> Dict[str, Any]:
         req_id = str(uuid.uuid4())
-        sm = RequestStateMachine(req_id, "TRAVEL_TOGETHER")
-        sm.transition("VALIDATING")
+        states = ["RECEIVED", "VALIDATING"]
 
         is_valid, err_msg = self.validate_travel_together_request(origins, destination, date_str)
         if not is_valid:
-            sm.transition("REJECTED")
-            sm.transition("RESPONDED")
+            states.extend(["REJECTED", "RESPONDED"])
             return {
                 "status_code": 400,
                 "status": "VALIDATION_ERROR",
                 "message": err_msg,
-                "state_machine": sm.get_summary()
+                "state_machine": self._state_summary(states)
             }
 
-        sm.transition("VALIDATED")
-        sm.transition("SEARCHING_TOGETHER")
+        states.extend(["VALIDATED", "SEARCHING_TOGETHER"])
 
         clean_origins = [o.strip().upper() for o in origins]
         dst = destination.strip().upper()
@@ -254,18 +234,18 @@ class SearchOrchestrator:
             }
         }
 
-        response, err_resp = self._dispatch_and_wait(req_id, sm, task_payload)
+        response, err_resp = self._dispatch_and_wait(req_id, states, task_payload)
         if err_resp is not None:
             return err_resp
 
         if response.get("status") == "SUCCESS":
-            sm.transition("COMPLETED")
+            states.append("COMPLETED")
         elif response.get("status") == "NO_COMMON":
-            sm.transition("NO_RESULT")
+            states.append("NO_RESULT")
         else:
-            sm.transition("FAILED")
+            states.append("FAILED")
 
-        sm.transition("RESPONDED")
+        states.append("RESPONDED")
 
         return {
             "status_code": 200,
@@ -274,7 +254,7 @@ class SearchOrchestrator:
             "data": response.get("data", []),
             "worker_pid": response.get("worker_pid"),
             "computation_ms": response.get("elapsed_ms", 0.0),
-            "state_machine": sm.get_summary()
+            "state_machine": self._state_summary(states)
         }
 
     def shutdown(self):
