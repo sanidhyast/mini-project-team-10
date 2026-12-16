@@ -79,7 +79,7 @@ class RailSearchTestSuite(unittest.TestCase):
 
         rank1 = results[0]
         self.assertEqual(rank1.get("transfer_station"), "RRB")
-        self.assertGreaterEqual(rank1.get("waiting_min"), 30, "Transfer layover must be >= 30m (NFR-03)")
+        self.assertGreaterEqual(rank1.get("waiting_min"), 30, "Transfer layover must be at least 30 minutes")
         self.record_query(True, lat)
 
     def test_05_connecting_min_heap_ranking(self):
