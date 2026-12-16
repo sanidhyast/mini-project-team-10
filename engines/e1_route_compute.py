@@ -48,6 +48,33 @@ def _calc_duration_min(dep_time: str, arr_time: str, day_diff: int = 0) -> int:
     return dur + 1440 if dur < 0 else dur
 
 
+def _format_connecting_leg(
+    index_service,
+    t_no: str,
+    t_name: str,
+    src_code: str,
+    dst_code: str,
+    dep_time: str,
+    arr_time: str,
+    dur_min: int,
+    dist_km: float,
+) -> Dict[str, Any]:
+    return {
+        "train_no": t_no,
+        "train_name": t_name,
+        "source": src_code,
+        "source_name": index_service.stations.get(src_code, {}).get("station_name", src_code),
+        "destination": dst_code,
+        "destination_name": index_service.stations.get(dst_code, {}).get("station_name", dst_code),
+        "departure_time": dep_time,
+        "arrival_time": arr_time,
+        "duration_min": dur_min,
+        "duration_formatted": f"{dur_min // 60}h {dur_min % 60}m",
+        "distance_km": dist_km,
+        "distance_formatted": f"{dist_km} km",
+    }
+
+
 def _build_graph_leg(
     index_service,
     t_no: str,
@@ -377,34 +404,14 @@ def search_connecting(source: str, destination: str, date_str: str, index_servic
                     "transfer_station": hub,
                     "transfer_station_name": hub_info.get("station_name", hub),
                     "leg_count": 2,
-                    "leg1": {
-                        "train_no": t1,
-                        "train_name": t1_name,
-                        "source": src,
-                        "source_name": index_service.stations.get(src, {}).get("station_name", src),
-                        "destination": hub,
-                        "destination_name": hub_info.get("station_name", hub),
-                        "departure_time": s_stop["departure_time"],
-                        "arrival_time": x_stop1["arrival_time"],
-                        "duration_min": leg1_dur,
-                        "duration_formatted": f"{leg1_dur // 60}h {leg1_dur % 60}m",
-                        "distance_km": leg1_dist,
-                        "distance_formatted": f"{leg1_dist} km",
-                    },
-                    "leg2": {
-                        "train_no": t2,
-                        "train_name": t2_name,
-                        "source": hub,
-                        "source_name": hub_info.get("station_name", hub),
-                        "destination": dst,
-                        "destination_name": index_service.stations.get(dst, {}).get("station_name", dst),
-                        "departure_time": x_stop2["departure_time"],
-                        "arrival_time": d_stop["arrival_time"],
-                        "duration_min": leg2_dur,
-                        "duration_formatted": f"{leg2_dur // 60}h {leg2_dur % 60}m",
-                        "distance_km": leg2_dist,
-                        "distance_formatted": f"{leg2_dist} km",
-                    },
+                    "leg1": _format_connecting_leg(
+                        index_service, t1, t1_name, src, hub,
+                        s_stop["departure_time"], x_stop1["arrival_time"], leg1_dur, leg1_dist,
+                    ),
+                    "leg2": _format_connecting_leg(
+                        index_service, t2, t2_name, hub, dst,
+                        x_stop2["departure_time"], d_stop["arrival_time"], leg2_dur, leg2_dist,
+                    ),
                 }
 
                 counter += 1
