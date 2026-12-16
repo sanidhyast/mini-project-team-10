@@ -160,7 +160,7 @@ async function loadAdminUsers() {
   tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #94a3b8; padding: 1.5rem;">Loading registered accounts...</td></tr>';
 
   try {
-    const res = await fetch(`${API_BASE}/api/v1/admin/users?search=${encodeURIComponent(search)}`);
+    const res = await adminFetch(`/api/v1/admin/users?search=${encodeURIComponent(search)}`);
     const data = await res.json();
     const users = data.users || [];
 
@@ -202,7 +202,7 @@ async function loadAdminUsers() {
 
 async function toggleAdminUserRole(userId, nextRole) {
   try {
-    const res = await fetch(`${API_BASE}/api/v1/admin/users/${userId}/role`, {
+    const res = await adminFetch(`/api/v1/admin/users/${userId}/role`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ role: nextRole })
@@ -222,7 +222,7 @@ async function toggleAdminUserRole(userId, nextRole) {
 async function deleteAdminUser(userId, email) {
   if (!confirm(`Remove user account ${email}?`)) return;
   try {
-    const res = await fetch(`${API_BASE}/api/v1/admin/users/${userId}`, { method: 'DELETE' });
+    const res = await adminFetch(`/api/v1/admin/users/${userId}`, { method: 'DELETE' });
     const data = await res.json();
     if (!res.ok) {
       showToast(data.message || 'Delete failed', 'error');
@@ -301,7 +301,7 @@ function closeTrainEditorModal() {
 
 async function loadTrainDetailsForEdit(trainNo) {
   try {
-    const res = await fetch(`${API_BASE}/api/v1/admin/trains/${encodeURIComponent(trainNo)}`);
+    const res = await adminFetch(`/api/v1/admin/trains/${encodeURIComponent(trainNo)}`);
     const train = await res.json();
     document.getElementById('edit-train-name').value = train.train_name;
 
@@ -379,9 +379,9 @@ async function handleSaveTrain(e) {
   try {
     const isNew = !document.getElementById('edit-train-no').readOnly;
     const method = isNew ? 'POST' : 'PUT';
-    const url = isNew ? `${API_BASE}/api/v1/admin/trains` : `${API_BASE}/api/v1/admin/trains/${encodeURIComponent(trainNo)}`;
+    const path = isNew ? '/api/v1/admin/trains' : `/api/v1/admin/trains/${encodeURIComponent(trainNo)}`;
 
-    const res = await fetch(url, {
+    const res = await adminFetch(path, {
       method,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ train_no: trainNo, train_name: trainName, running_days: days, stops })
@@ -415,7 +415,7 @@ async function deleteAdminTrain(trainNo) {
   if (!confirm(`Are you sure you want to delete Train ${trainNo} from the timetable and index?`)) return;
 
   try {
-    const res = await fetch(`${API_BASE}/api/v1/admin/trains/${encodeURIComponent(trainNo)}`, { method: 'DELETE' });
+    const res = await adminFetch(`/api/v1/admin/trains/${encodeURIComponent(trainNo)}`, { method: 'DELETE' });
     const data = await res.json();
     if (res.ok) {
       showToast(`Train ${trainNo} deleted successfully.`, 'info');
@@ -431,7 +431,7 @@ async function deleteAdminTrain(trainNo) {
 
 async function loadSmtpConfig() {
   try {
-    const res = await fetch(`${API_BASE}/api/v1/admin/smtp-config`);
+    const res = await adminFetch('/api/v1/admin/smtp-config');
     const cfg = await res.json();
     document.getElementById('smtp-email').value = cfg.smtp_user || '';
     document.getElementById('smtp-app-password').value = cfg.smtp_password || '';
@@ -478,7 +478,7 @@ async function handleSaveSmtp(e) {
   btn.innerHTML = 'Saving Credentials...';
 
   try {
-    const res = await fetch(`${API_BASE}/api/v1/admin/smtp-config`, {
+    const res = await adminFetch('/api/v1/admin/smtp-config', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -513,7 +513,7 @@ async function handleSendTestSmtp() {
   btn.disabled = true;
   btn.textContent = 'Sending Test Email...';
   try {
-    const res = await fetch(`${API_BASE}/api/v1/admin/smtp-test`, {
+    const res = await adminFetch('/api/v1/admin/smtp-test', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ recipient_email: recipient })
