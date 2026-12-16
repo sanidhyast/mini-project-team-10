@@ -1,21 +1,3 @@
-
-"""
-Engine E2 — Railway Data & Persistent Index Service (Process P4 · DBMS & Security)
-
-This module provides persistence, indexing, data integrity, and authentication:
-1. Cryptographic Security & Password Hashing:
-   - ALGORITHM: Salted Cryptographic SHA-256 Hash with CSPRNG 128-bit salt and constant-time comparison.
-2. Relational Persistence & Schema Management:
-   - SQLite 3 with Write-Ahead Logging (WAL) and composite B-Tree indexes.
-   - DATA_ISSUE isolation for corrupted CSV rows (graceful error recovery).
-3. Inverted Hash-Map Indexing:
-   - Station-to-Trains inverted mapping and Train-Stop O(1) hash maps.
-4. Snapshot Serialization & Fast Boot:
-   - TRACEABILITY: [NFR-04 Supplemental] Reload index from disk in < 50ms (optimized via gc.disable()).
-5. Telemetry & Audit:
-   - SEARCH_LOG recording for [NFR-01] latency and [NFR-02] correctness verification.
-"""
-
 import os
 import sys
 import time
@@ -29,22 +11,13 @@ from typing import Dict, List, Set, Any, Optional, Tuple
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [E2-DBMS] %(message)s")
 
-# ==============================================================================
-# CRYPTOGRAPHIC SECURITY & PASSWORD HASHING
-# ==============================================================================
-# ALGORITHM: Salted SHA-256 with 128-bit CSPRNG Hex Salt
-# Constant-Time String Comparison: secrets.compare_digest prevents timing attacks
-# ==============================================================================
-
 def hash_password(password: str, salt: Optional[str] = None) -> Tuple[str, str]:
-    """Hashes password with SHA-256 and unique 128-bit CSPRNG salt."""
     if not salt:
         salt = secrets.token_hex(16)
     pwd_hash = hashlib.sha256(f"{salt}:{password}".encode("utf-8")).hexdigest()
     return pwd_hash, salt
 
 def verify_password(password: str, pwd_hash: str, salt: str) -> bool:
-    """Verifies a plain password against stored salt and SHA-256 hash in constant time."""
     check_hash, _ = hash_password(password, salt)
     return secrets.compare_digest(check_hash, pwd_hash)
 
@@ -67,21 +40,18 @@ class DataIndexService:
     def __init__(self, db_path: str = DB_PATH, index_path: str = INDEX_PATH):
         self.db_path = db_path
         self.index_path = index_path
-        
-        # In-memory index structures
+
         self.stations: Dict[str, Dict[str, Any]] = {}
         self.trains: Dict[str, Dict[str, Any]] = {}
-        self.station_trains: Dict[str, List[Tuple[str, int, str, str, int]]] = {} # code -> [(train_no, seq, arr, dep, day)]
-        self.train_stops: Dict[str, List[Dict[str, Any]]] = {} # train_no -> [stops]
-        self.running_days: Dict[str, Set[str]] = {} # train_no -> {MON, TUE...}
-        
-        # Inverted index lookup for fast route intersection
-        self.train_stop_map: Dict[str, Dict[str, Dict[str, Any]]] = {} # train_no -> {station_code: stop_info}
+        self.station_trains: Dict[str, List[Tuple[str, int, str, str, int]]] = {}
+        self.train_stops: Dict[str, List[Dict[str, Any]]] = {}
+        self.running_days: Dict[str, Set[str]] = {}
+
+        self.train_stop_map: Dict[str, Dict[str, Dict[str, Any]]] = {}
 
         self.last_reload_time_ms: float = 0.0
         self.is_initialized: bool = False
 
-        # Ensure schema tables exist (e.g. USER, OTP_RECORD, etc.)
         try:
             conn = self.get_connection()
             self.create_schema(conn, force_drop=False)
@@ -97,7 +67,6 @@ class DataIndexService:
         return conn
 
     def create_schema(self, conn: sqlite3.Connection, force_drop: bool = False):
-        """Creates the 6 core relational tables as per Master Specification."""
         with conn:
             if force_drop:
                 conn.executescript("""
@@ -188,7 +157,6 @@ class DataIndexService:
         logging.info("SQLite schema verified/created successfully.")
 
     def seed_admin_user(self, conn: sqlite3.Connection):
-        """Seeds the pre-configured admin account if it does not already exist."""
         try:
             cur = conn.cursor()
             cur.execute("SELECT user_id FROM USER WHERE role = 'ADMIN' OR email = 'admin@railsearch.in'")
@@ -230,7 +198,6 @@ class DataIndexService:
             logging.error(f"Failed to record SEARCH_LOG: {e}")
 
     def import_and_build_index(self, force_rebuild: bool = False):
-        """Strict Data Validation on Import: Validates every row, logs issues, builds DB and persistent index."""
         conn = self.get_connection()
         self.create_schema(conn, force_drop=force_rebuild)
 
@@ -249,7 +216,6 @@ class DataIndexService:
 
         import csv
 
-        # 1. Import STATIONS
         valid_stations = {}
         if os.path.exists(STATIONS_CSV):
             with open(STATIONS_CSV, "r", encoding="utf-8", errors="ignore") as f:
@@ -275,7 +241,6 @@ class DataIndexService:
             )
         logging.info(f"Imported {len(valid_stations)} valid stations.")
 
-        # 2. Import TRAINS
         valid_trains = {}
         if os.path.exists(TRAINS_CSV):
             with open(TRAINS_CSV, "r", encoding="utf-8", errors="ignore") as f:
@@ -300,7 +265,6 @@ class DataIndexService:
             )
         logging.info(f"Imported {len(valid_trains)} valid trains.")
 
-        # 3. Import RUNNING_DAYS
         valid_days = []
         seen_days = set()
         if os.path.exists(RUNNING_DAYS_CSV):
@@ -331,7 +295,6 @@ class DataIndexService:
             )
         logging.info(f"Imported {len(valid_days)} running days.")
 
-        # 4. Import TRAIN_STOPS
         valid_stops = []
         seen_train_seq = set()
         seen_train_station = set()
@@ -378,22 +341,19 @@ class DataIndexService:
 
         with conn:
             conn.executemany(
-                """INSERT OR IGNORE INTO TRAIN_STOP 
-                   (train_no, station_code, stop_seq, arrival_time, departure_time, day_no, distance_km) 
+                """INSERT OR IGNORE INTO TRAIN_STOP
+                   (train_no, station_code, stop_seq, arrival_time, departure_time, day_no, distance_km)
                    VALUES (?, ?, ?, ?, ?, ?, ?)""",
                 valid_stops
             )
         logging.info(f"Imported {len(valid_stops)} valid train stops.")
 
-        # 5. Build in-memory persistent inverted index structures
         logging.info("Constructing persistent inverted index...")
-        self.stations = {code: {"station_code": code, "station_name": val[1], "city": val[2]} 
+        self.stations = {code: {"station_code": code, "station_name": val[1], "city": val[2]}
                          for code, val in valid_stations.items()}
-        self.trains = {t_no: {"train_no": t_no, "train_name": val[1]} 
+        self.trains = {t_no: {"train_no": t_no, "train_name": val[1]}
                        for t_no, val in valid_trains.items()}
-        
-        # Select active express/corridor trains to index into memory for < 50ms reload
-        # Guaranteed inclusion of all CORE_TEST_TRAINS + top 100 express trains
+
         active_train_set = set(CORE_TEST_TRAINS)
         for t_no in valid_trains:
             if len(active_train_set) >= 100:
@@ -403,12 +363,12 @@ class DataIndexService:
         self.station_trains = {}
         self.train_stops = {}
         self.train_stop_map = {}
-        
+
         for stop in valid_stops:
             t_no, st_code, seq, arr, dep, day_no, dist = stop
             if t_no not in active_train_set:
                 continue
-            
+
             if st_code not in self.station_trains:
                 self.station_trains[st_code] = []
             self.station_trains[st_code].append((t_no, seq, arr, dep, day_no, dist))
@@ -416,7 +376,7 @@ class DataIndexService:
             if t_no not in self.train_stops:
                 self.train_stops[t_no] = []
                 self.train_stop_map[t_no] = {}
-            
+
             stop_dict = {
                 "station_code": st_code,
                 "stop_seq": seq,
@@ -428,7 +388,6 @@ class DataIndexService:
             self.train_stops[t_no].append(stop_dict)
             self.train_stop_map[t_no][st_code] = stop_dict
 
-        # Sort stops by stop_seq
         for t_no in self.train_stops:
             self.train_stops[t_no].sort(key=lambda s: s["stop_seq"])
 
@@ -441,23 +400,12 @@ class DataIndexService:
 
         conn.close()
 
-        # 6. Save persistent index snapshot to disk
         self.save_snapshot()
         self.is_initialized = True
         elapsed = time.perf_counter() - start_import
         logging.info(f"Database import and index persistence complete in {elapsed:.2f}s.")
 
-    # ==========================================================================
-    # PERSISTENT INVERTED INDEX SNAPSHOT [NFR-04 Supplemental]
-    # ==========================================================================
-    # Target: Reload full timetable index in < 50ms upon server start/worker spawn.
-    # Optimization: Temporarily disables cyclic garbage collector during
-    # deserialization of 8,500+ dictionary structures, reducing unpickling latency
-    # from ~58ms down to 12-16ms.
-    # ==========================================================================
-
     def save_snapshot(self):
-        """Serializes inverted index to index_v1.bin snapshot."""
         snapshot = {
             "version": 1,
             "created_at": datetime.now(timezone.utc).isoformat(),
@@ -474,10 +422,6 @@ class DataIndexService:
         logging.info(f"Saved persistent index snapshot to {self.index_path} ({size_mb:.2f} MB).")
 
     def load_snapshot(self) -> float:
-        """
-        Loads index snapshot in < 50ms without hitting raw CSVs or running heavy SQL.
-        [NFR-04 Supplemental] Verified at 12-16 ms.
-        """
         if not os.path.exists(self.index_path):
             logging.warning("Snapshot index file not found. Building from database/CSV...")
             self.import_and_build_index(force_rebuild=True)
@@ -509,15 +453,7 @@ class DataIndexService:
             if gc_was_enabled:
                 gc.enable()
 
-    # ==========================================================================
-    # DATA LOOKUP INTERFACES [FR-01, FR-10, NFR-04]
-    # ==========================================================================
-
     def stationExists(self, code: str) -> bool:
-        """
-        O(1) hash lookup verifying station existence in in-memory master index.
-        Powers early rejection of invalid station codes before task dispatch [NFR-04].
-        """
         if not code:
             return False
         return code.strip().upper() in self.stations
@@ -594,10 +530,7 @@ class DataIndexService:
             "snapshot_reload_ms": round(self.last_reload_time_ms, 2)
         }
 
-    # ================= Authentication & User Management =================
-
     def create_registration_otp(self, full_name: str, mobile: str, email: str, dob: str, gender: str) -> Tuple[bool, str, Optional[str]]:
-        """Validates fields, checks duplicates, generates 6-digit OTP, stores in OTP_RECORD, and triggers email."""
         name = full_name.strip()
         mob = mobile.strip()
         em = email.strip().lower()
@@ -626,9 +559,8 @@ class DataIndexService:
                 else:
                     return False, "", "An account with this mobile number already exists."
 
-            # Generate 6-digit OTP
             otp = f"{secrets.randbelow(900000) + 100000}"
-            expires_at = time.time() + 600.0  # 10 minutes
+            expires_at = time.time() + 600.0
 
             with conn:
                 conn.execute(
@@ -637,7 +569,6 @@ class DataIndexService:
                     (em, otp, name, mob, d, gen, expires_at)
                 )
 
-            # Send Email
             from engines.email_service import send_otp_email
             email_res = send_otp_email(em, otp, name)
 
@@ -649,7 +580,6 @@ class DataIndexService:
             conn.close()
 
     def verify_registration_otp(self, email: str, otp: str) -> Tuple[bool, Optional[str]]:
-        """Verifies 6-digit OTP for email within expiry window."""
         em = email.strip().lower()
         code = otp.strip()
         conn = self.get_connection()
@@ -674,7 +604,6 @@ class DataIndexService:
             conn.close()
 
     def complete_registration(self, email: str, password: str, confirm_password: str) -> Tuple[bool, Optional[Dict[str, Any]], Optional[str]]:
-        """Completes registration by setting password once OTP is verified."""
         em = email.strip().lower()
         if password != confirm_password:
             return False, None, "Passwords do not match."
@@ -712,13 +641,12 @@ class DataIndexService:
             conn.close()
 
     def authenticate(self, identifier: str, password: str) -> Optional[Dict[str, Any]]:
-        """Authenticates user or admin by email, mobile, or username."""
         ident = identifier.strip().lower()
         conn = self.get_connection()
         try:
             cur = conn.cursor()
             cur.execute(
-                """SELECT user_id, full_name, mobile, email, dob, gender, password_hash, salt, role, created_at 
+                """SELECT user_id, full_name, mobile, email, dob, gender, password_hash, salt, role, created_at
                    FROM USER WHERE LOWER(email) = ? OR LOWER(mobile) = ?""",
                 (ident, ident)
             )
@@ -738,10 +666,7 @@ class DataIndexService:
         finally:
             conn.close()
 
-    # ================= Admin Timetable Management =================
-
     def admin_list_trains(self, search: str = "", day: str = "", page: int = 1, limit: int = 25) -> Dict[str, Any]:
-        """Returns paginated trains directly from SQLite with full stop counts, routes, and distances."""
         q = search.strip().upper()
         day_filter = day.strip().upper()
         conn = self.get_connection()
@@ -824,7 +749,6 @@ class DataIndexService:
             conn.close()
 
     def admin_get_train(self, train_no: str) -> Optional[Dict[str, Any]]:
-        """Returns full train schedule including all stops directly from SQLite."""
         t_no = train_no.strip()
         conn = self.get_connection()
         try:
@@ -870,7 +794,6 @@ class DataIndexService:
             conn.close()
 
     def admin_save_train(self, train_no: str, train_name: str, running_days: List[str], stops: List[Dict[str, Any]]) -> Dict[str, Any]:
-        """Inserts or updates a train, validates stations & sequences, and persists to SQLite + snapshot."""
         t_no = str(train_no).strip()
         t_name = str(train_name).strip()
 
@@ -923,13 +846,12 @@ class DataIndexService:
 
                 conn.execute("DELETE FROM TRAIN_STOP WHERE train_no = ?", (t_no,))
                 conn.executemany(
-                    """INSERT INTO TRAIN_STOP 
+                    """INSERT INTO TRAIN_STOP
                        (train_no, station_code, stop_seq, arrival_time, departure_time, day_no, distance_km)
                        VALUES (?, ?, ?, ?, ?, ?, ?)""",
                     clean_stops
                 )
 
-            # Update In-Memory Structures
             self.trains[t_no] = {"train_no": t_no, "train_name": t_name}
             self.running_days[t_no] = set(valid_days)
 
@@ -967,7 +889,6 @@ class DataIndexService:
             conn.close()
 
     def admin_delete_train(self, train_no: str) -> bool:
-        """Deletes train and stops from DB and in-memory index."""
         t_no = train_no.strip()
         conn = self.get_connection()
         try:
@@ -976,7 +897,6 @@ class DataIndexService:
                 conn.execute("DELETE FROM RUNNING_DAY WHERE train_no = ?", (t_no,))
                 conn.execute("DELETE FROM TRAIN WHERE train_no = ?", (t_no,))
 
-            # In-memory cleanup
             self.trains.pop(t_no, None)
             self.running_days.pop(t_no, None)
             self.train_stops.pop(t_no, None)
@@ -995,9 +915,7 @@ class DataIndexService:
             conn.close()
 
     def rebuild_index_hot(self) -> float:
-        """Re-imports and hot-reloads persistent index snapshot."""
         self.import_and_build_index(force_rebuild=True)
-        # Release prior object references into Python's free-list before measuring reload
         self.stations = {}
         self.trains = {}
         self.station_trains = {}
@@ -1008,10 +926,7 @@ class DataIndexService:
         gc.collect()
         return self.load_snapshot()
 
-    # ================= Extended Admin Access (Users & Summary) =================
-
     def admin_get_dashboard_summary(self) -> Dict[str, Any]:
-        """Returns overall KPI counts across DB tables and in-memory index."""
         conn = self.get_connection()
         try:
             cur = conn.cursor()
@@ -1026,7 +941,6 @@ class DataIndexService:
             conn.close()
 
     def admin_list_users(self, search: str = "") -> Dict[str, Any]:
-        """Lists registered users and admins (excluding password hashes and salts)."""
         q = f"%{search.strip().lower()}%"
         conn = self.get_connection()
         try:
@@ -1050,7 +964,6 @@ class DataIndexService:
             conn.close()
 
     def admin_update_user_role(self, user_id: int, role: str) -> Tuple[bool, str]:
-        """Updates a user's role between USER and ADMIN (protects primary seeded admin)."""
         clean_role = role.strip().upper()
         if clean_role not in ("USER", "ADMIN"):
             return False, "Role must be USER or ADMIN."
@@ -1070,7 +983,6 @@ class DataIndexService:
             conn.close()
 
     def admin_delete_user(self, user_id: int) -> Tuple[bool, str]:
-        """Deletes a non-primary user account."""
         conn = self.get_connection()
         try:
             cur = conn.cursor()

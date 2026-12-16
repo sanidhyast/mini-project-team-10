@@ -1,23 +1,3 @@
-"""
-Engine E3 — Coordinator & Supervisor Service (Process P2 · State Machine & Fault Tolerance)
-
-This module manages request lifecycles, IPC dispatch, and worker supervision:
-1. Deterministic Request State Machine:
-   - Tracks explicit state transitions:
-     RECEIVED -> VALIDATING -> [REJECTED | VALIDATED] ->
-     [SEARCHING_DIRECT -> (COMPLETED | SEARCHING_CONNECTING)] | [SEARCHING_TOGETHER] ->
-     [COMPLETED | NO_RESULT | FAILED] -> RESPONDED.
-2. Immediate Pre-Dispatch Request Validator:
-   - TRACEABILITY: [FR-01], [FR-10], [NFR-04] (Returns HTTP 400 without crashing or touching worker pool).
-   - Validates station codes against in-memory index (stationExists).
-   - Validates distinct source/destination and distinct origins (len(origins) >= 2).
-   - Validates ISO date formats (YYYY-MM-DD).
-3. Worker Watchdog Supervisor:
-   - TRACEABILITY: [NFR-01] Enforces 3.0-second performance ceiling over IPC queues.
-   - Detects hung or crashed worker processes, terminates rogue PIDs, and respawns a healthy pool.
-   - Returns controlled HTTP 503 without degrading overall system stability.
-"""
-
 import os
 import sys
 import time
@@ -30,7 +10,6 @@ from typing import Dict, List, Any, Optional, Tuple
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [E3-ORCHESTRATOR] %(message)s")
 
 class RequestStateMachine:
-    """Explicit deterministic state machine tracking search request transitions."""
     def __init__(self, request_id: str, request_type: str):
         self.request_id = request_id
         self.request_type = request_type
@@ -51,17 +30,13 @@ class RequestStateMachine:
         }
 
 class SearchOrchestrator:
-    """
-    Supervisor orchestrator managing IPC task dispatch, pre-validation,
-    and watchdog timeout enforcement [NFR-01, NFR-04].
-    """
     def __init__(self, num_workers: int = 2, timeout_sec: float = 3.0):
         self.num_workers = num_workers
         self.timeout_sec = timeout_sec
 
         self.task_queue: Optional[mp.Queue] = None
         self.response_queue: Optional[mp.Queue] = None
-        self.workers: Dict[int, mp.Process] = {} # worker_id -> Process
+        self.workers: Dict[int, mp.Process] = {}
 
         from engines.e2_data_index import get_data_index_service
         self.index_service = get_data_index_service()
@@ -69,7 +44,6 @@ class SearchOrchestrator:
         self._start_worker_pool()
 
     def _start_worker_pool(self):
-        """Initializes FIFO IPC queues and spawns worker processes."""
         self.task_queue = mp.Queue()
         self.response_queue = mp.Queue()
 
@@ -86,7 +60,6 @@ class SearchOrchestrator:
             logging.info(f"Spawned E1 Worker-{i + 1} with PID {p.pid}")
 
     def _respawn_all_workers(self):
-        """Kills all hung workers, recreates IPC queues to prevent pipe deadlock, and spawns fresh workers."""
         for w_id, proc in list(self.workers.items()):
             try:
                 if proc.is_alive():
@@ -97,26 +70,12 @@ class SearchOrchestrator:
                         proc.kill()
             except Exception as e:
                 logging.error(f"Error terminating worker {w_id}: {e}")
-        
+
         self.workers.clear()
         self._start_worker_pool()
         logging.info("Supervisor successfully respawned clean worker pool with fresh IPC queues.")
 
-    # ==========================================================================
-    # PRE-DISPATCH VALIDATION [FR-01, FR-10, NFR-04]
-    # ==========================================================================
-    # Fast-fail validation: Invalid inputs return HTTP 400 immediately,
-    # preventing malformed queries from entering the IPC queues or worker pool.
-    # ==========================================================================
-
     def validate_journey_request(self, source: Optional[str], destination: Optional[str], date_str: Optional[str]) -> Tuple[bool, Optional[str]]:
-        """
-        [FR-01, NFR-04] Strict validation of journey search parameters:
-        - Presence of source, destination, date
-        - Source != Destination
-        - Valid ISO YYYY-MM-DD date format
-        - Valid station existence in index
-        """
         if not source or not str(source).strip():
             return False, "Source station code is required."
         if not destination or not str(destination).strip():
@@ -143,13 +102,6 @@ class SearchOrchestrator:
         return True, None
 
     def validate_travel_together_request(self, origins: Any, destination: Optional[str], date_str: Optional[str]) -> Tuple[bool, Optional[str]]:
-        """
-        [FR-10, NFR-04] Strict validation of travel together parameters:
-        - len(origins) >= 2
-        - All origin station codes unique
-        - Destination not among origins
-        - Valid ISO date format & stations exist in index
-        """
         if not origins or not isinstance(origins, list):
             return False, "Origins must be a list containing at least 2 distinct station codes."
         if len(origins) < 2:
@@ -181,17 +133,7 @@ class SearchOrchestrator:
 
         return True, None
 
-    # ==========================================================================
-    # WORKER DISPATCH & SUPERVISOR WATCHDOG [NFR-01, FR-04]
-    # ==========================================================================
-
     def execute_journey_search(self, source: str, destination: str, date_str: str, simulate_timeout: bool = False) -> Dict[str, Any]:
-        """
-        Coordinates journey search with state machine tracking and watchdog timeout supervisor.
-        - [FR-01] Accepts source, destination, date.
-        - [FR-04] Automatic connecting journey search if direct yields 0 results.
-        - [NFR-01] Enforces 3.0-second timeout ceiling; auto-respawns workers on hang.
-        """
         req_id = str(uuid.uuid4())
         sm = RequestStateMachine(req_id, "JOURNEY")
         sm.transition("VALIDATING")
@@ -222,10 +164,8 @@ class SearchOrchestrator:
             }
         }
 
-        # Dispatch via FIFO queue
         self.task_queue.put(task_payload)
 
-        # Worker Watchdog Supervisor: Enforces 3.0s timeout
         t_start = time.perf_counter()
         response = None
         import queue
@@ -240,7 +180,6 @@ class SearchOrchestrator:
                     response = resp
                     break
                 else:
-                    # Stale response from previous timed-out task: safely drop
                     logging.info(f"Dropped stale response from previous task {resp.get('task_id')}")
             except queue.Empty:
                 continue
@@ -248,7 +187,6 @@ class SearchOrchestrator:
                 logging.debug(f"Queue get exception: {e}")
                 time.sleep(0.01)
 
-        # Timeout Watchdog Triggered
         if response is None:
             sm.transition("FAILED")
             sm.transition("RESPONDED")
@@ -261,7 +199,6 @@ class SearchOrchestrator:
                 "state_machine": sm.get_summary()
             }
 
-        # Check response status and mode
         mode = response.get("mode", "DIRECT")
         if mode == "CONNECTING":
             sm.transition("SEARCHING_CONNECTING")
@@ -286,9 +223,6 @@ class SearchOrchestrator:
         }
 
     def execute_travel_together_search(self, origins: List[str], destination: str, date_str: str, simulate_timeout: bool = False) -> Dict[str, Any]:
-        """
-        Coordinates travel together search with state machine tracking and watchdog timeout supervisor.
-        """
         req_id = str(uuid.uuid4())
         sm = RequestStateMachine(req_id, "TRAVEL_TOGETHER")
         sm.transition("VALIDATING")
@@ -324,7 +258,6 @@ class SearchOrchestrator:
 
         self.task_queue.put(task_payload)
 
-        # Watchdog timeout loop
         t_start = time.perf_counter()
         response = None
         import queue
@@ -378,7 +311,6 @@ class SearchOrchestrator:
         }
 
     def shutdown(self):
-        """Clean shutdown of worker processes."""
         logging.info("Shutting down E3 Orchestrator worker pool...")
         if self.task_queue:
             for _ in self.workers:
@@ -391,7 +323,6 @@ _orchestrator: Optional[SearchOrchestrator] = None
 
 def get_orchestrator() -> Optional[SearchOrchestrator]:
     global _orchestrator
-    # Guard against child processes spawning workers during Windows bootstrap
     if mp.current_process().name != "MainProcess":
         return None
     if _orchestrator is None:
