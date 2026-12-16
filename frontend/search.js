@@ -304,7 +304,7 @@ async function executeTogetherSearch() {
     return;
   }
 
-  showLoading('Finding common trains and optimal meeting station (Algorithm B)...');
+  showLoading('Finding shared trains and joining station...');
 
   try {
     const res = await fetch(`${API_BASE}/api/v1/search/travel-together`, {
@@ -332,7 +332,7 @@ function renderTravelTogetherResults(response, origins, dst) {
   container.style.display = 'block';
   banner.style.display = 'flex';
   modeBadge.className = 'mode-badge together';
-  modeBadge.textContent = 'TRAVEL TOGETHER (ALGORITHM B)';
+  modeBadge.textContent = 'TRAVEL TOGETHER';
   bannerLatency.textContent = `${response.response_time_ms || 0} ms`;
 
   const results = response.data || [];
@@ -359,7 +359,7 @@ function renderTravelTogetherResults(response, origins, dst) {
 
       <div class="joining-highlight-box">
         <div>
-          <span class="joining-station-title">Optimal Joining Station & Time</span>
+          <span class="joining-station-title">Meeting Station & Time</span>
           <div class="joining-station-val">${t.joining_station_name} (${t.joining_station})</div>
         </div>
         <div style="text-align: right;">
