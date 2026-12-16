@@ -468,17 +468,6 @@ function swapStations() {
   dst.value = tmp;
 }
 
-function applyPreset(src, dst) {
-  if (!currentUser) {
-    showToast('Please sign in or create an account to search trains.', 'warning');
-    openLoginModal();
-    return;
-  }
-  document.getElementById('src-input').value = src;
-  document.getElementById('dst-input').value = dst;
-  document.getElementById('journey-submit-btn').click();
-}
-
 function resetToHome() {
   const banner = document.getElementById('status-banner');
   if (banner) banner.style.display = 'none';

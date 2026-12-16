@@ -245,7 +245,7 @@ async function loadAdminSystemHealth() {
         <h4>Engine E4 & E3 (Gateway & Orchestrator)</h4>
         <div class="sys-kv"><span>Gateway Status</span><strong style="color: #059669;">${h.status}</strong></div>
         <div class="sys-kv"><span>Gateway Process PID</span><strong>${h.gateway_pid}</strong></div>
-        <div class="sys-kv"><span>Watchdog Timeout</span><strong>3.0s Ceiling (NFR-01)</strong></div>
+        <div class="sys-kv"><span>Watchdog Timeout</span><strong>3.0s Ceiling</strong></div>
       </div>
       <div class="sys-card">
         <h4>Engine E1 (Route Worker Pool)</h4>
