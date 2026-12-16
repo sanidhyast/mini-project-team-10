@@ -131,6 +131,37 @@ class SearchOrchestrator:
 
         return True, None
 
+    def _dispatch_and_wait(self, req_id: str, sm: RequestStateMachine, task_payload: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], Optional[Dict[str, Any]]]:
+        import queue
+        self.task_queue.put(task_payload)
+        t_start = time.perf_counter()
+
+        while (time.perf_counter() - t_start) < self.timeout_sec:
+            remaining = self.timeout_sec - (time.perf_counter() - t_start)
+            if remaining <= 0:
+                break
+            try:
+                resp = self.response_queue.get(timeout=min(0.1, remaining))
+                if resp.get("task_id") == req_id:
+                    return resp, None
+                logging.info(f"Dropped stale response from previous task {resp.get('task_id')}")
+            except queue.Empty:
+                continue
+            except Exception as e:
+                logging.debug(f"Queue get exception: {e}")
+                time.sleep(0.01)
+
+        sm.transition("FAILED")
+        sm.transition("RESPONDED")
+        logging.error(f"[Watchdog] Task {req_id} timed out after {self.timeout_sec}s. Respawning worker pool...")
+        self._respawn_all_workers()
+        return None, {
+            "status_code": 503,
+            "status": "INTERNAL_ERROR",
+            "message": f"Search worker timed out (> {self.timeout_sec}s) or hung. Worker process respawned by Watchdog supervisor.",
+            "state_machine": sm.get_summary()
+        }
+
     def execute_journey_search(self, source: str, destination: str, date_str: str, simulate_timeout: bool = False) -> Dict[str, Any]:
         req_id = str(uuid.uuid4())
         sm = RequestStateMachine(req_id, "JOURNEY")
@@ -162,40 +193,9 @@ class SearchOrchestrator:
             }
         }
 
-        self.task_queue.put(task_payload)
-
-        t_start = time.perf_counter()
-        response = None
-        import queue
-
-        while (time.perf_counter() - t_start) < self.timeout_sec:
-            remaining = self.timeout_sec - (time.perf_counter() - t_start)
-            if remaining <= 0:
-                break
-            try:
-                resp = self.response_queue.get(timeout=min(0.1, remaining))
-                if resp.get("task_id") == req_id:
-                    response = resp
-                    break
-                else:
-                    logging.info(f"Dropped stale response from previous task {resp.get('task_id')}")
-            except queue.Empty:
-                continue
-            except Exception as e:
-                logging.debug(f"Queue get exception: {e}")
-                time.sleep(0.01)
-
-        if response is None:
-            sm.transition("FAILED")
-            sm.transition("RESPONDED")
-            logging.error(f"[Watchdog] Task {req_id} timed out after {self.timeout_sec}s! Respawning hung worker pool...")
-            self._respawn_all_workers()
-            return {
-                "status_code": 503,
-                "status": "INTERNAL_ERROR",
-                "message": f"Search worker timed out (> {self.timeout_sec}s) or hung. Worker process respawned by Watchdog supervisor.",
-                "state_machine": sm.get_summary()
-            }
+        response, err_resp = self._dispatch_and_wait(req_id, sm, task_payload)
+        if err_resp is not None:
+            return err_resp
 
         mode = response.get("mode", "DIRECT")
         if mode == "CONNECTING":
@@ -254,40 +254,9 @@ class SearchOrchestrator:
             }
         }
 
-        self.task_queue.put(task_payload)
-
-        t_start = time.perf_counter()
-        response = None
-        import queue
-
-        while (time.perf_counter() - t_start) < self.timeout_sec:
-            remaining = self.timeout_sec - (time.perf_counter() - t_start)
-            if remaining <= 0:
-                break
-            try:
-                resp = self.response_queue.get(timeout=min(0.1, remaining))
-                if resp.get("task_id") == req_id:
-                    response = resp
-                    break
-                else:
-                    logging.info(f"Dropped stale response from previous task {resp.get('task_id')}")
-            except queue.Empty:
-                continue
-            except Exception as e:
-                logging.debug(f"Queue get exception: {e}")
-                time.sleep(0.01)
-
-        if response is None:
-            sm.transition("FAILED")
-            sm.transition("RESPONDED")
-            logging.error(f"[Watchdog] Task {req_id} timed out after {self.timeout_sec}s! Respawning worker pool...")
-            self._respawn_all_workers()
-            return {
-                "status_code": 503,
-                "status": "INTERNAL_ERROR",
-                "message": f"Search worker timed out (> {self.timeout_sec}s) or hung. Worker process respawned by Watchdog supervisor.",
-                "state_machine": sm.get_summary()
-            }
+        response, err_resp = self._dispatch_and_wait(req_id, sm, task_payload)
+        if err_resp is not None:
+            return err_resp
 
         if response.get("status") == "SUCCESS":
             sm.transition("COMPLETED")
