@@ -112,15 +112,6 @@ async function handleInlineLogin(e) {
   }
 }
 
-function quickFillAndLoginAdmin() {
-  const idEl = document.getElementById('inline-login-id');
-  const passEl = document.getElementById('inline-login-pass');
-  if (idEl) idEl.value = 'admin';
-  if (passEl) passEl.value = 'admin123';
-  const btn = document.getElementById('inline-login-btn');
-  if (btn) btn.click();
-}
-
 function handleLogout() {
   currentUser = null;
   localStorage.removeItem('railsearch_user');
@@ -310,11 +301,6 @@ function closeLoginModal() {
 function switchToRegister() {
   closeLoginModal();
   openRegisterModal();
-}
-
-function fillAdminCredentials() {
-  document.getElementById('login-id').value = 'admin';
-  document.getElementById('login-pass').value = 'admin123';
 }
 
 async function handleLogin(e) {
